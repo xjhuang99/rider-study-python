@@ -176,12 +176,52 @@ apply_nginx_config() {
     fi
 }
 
+wait_for_nginx_response() {
+    local url=$1 resolution=$2 expected=$3 attempt
+    for attempt in {1..16}; do
+        if curl -fsS --noproxy "$domain" --max-time 2 --resolve "$resolution" \
+            -o "$work/nginx-probe-response" "$url" 2>"$work/nginx-probe-error" &&
+            cmp -s "$work/nginx-probe-response" "$expected"; then
+            return 0
+        fi
+        if (( attempt < 16 )); then
+            sleep 0.5
+        fi
+    done
+    if [[ -s "$work/nginx-probe-error" ]]; then
+        cat "$work/nginx-probe-error" >&2
+    fi
+    return 1
+}
+
+verify_nginx_acme() {
+    local marker path
+    marker=$(python3 -c 'import secrets; print(secrets.token_hex(12))')
+    path="$webroot/.well-known/acme-challenge/$marker"
+    printf '%s' "$marker" > "$work/acme-expected"
+    install -m 0644 "$work/acme-expected" "$path"
+    if wait_for_nginx_response "http://$domain/.well-known/acme-challenge/$marker" \
+        "$domain:80:127.0.0.1" "$work/acme-expected"; then
+        rm -f -- "$path"
+        printf 'Nginx is serving the ACME verification file for %s.\n' "$domain"
+        return 0
+    fi
+
+    printf 'Nginx did not serve the ACME file for %s after the reload wait.\n' "$domain" >&2
+    nginx -T 2>&1 | grep -nE 'server_name.*study\.xjhuang\.com|rider-study-acme|rider-study-xjhuang\.conf' >&2 || true
+    if command -v namei >/dev/null; then
+        namei -l "$path" >&2 || true
+    fi
+    rm -f -- "$path"
+    return 1
+}
+
 enable_https() {
     local domain=study.xjhuang.com
     local site=/etc/nginx/conf.d/rider-study-xjhuang.conf
     local webroot=/var/www/rider-study-acme
     local certdir="/etc/letsencrypt/live/$domain"
-    local config marker path
+    local config
 
     if ! getent ahostsv4 "$domain" >/dev/null; then
         printf 'The backend is ready. Add the A record for %s, then rerun with --https.\n' "$domain" >&2
@@ -201,32 +241,25 @@ enable_https() {
         apt-get update
         apt-get install -y --no-install-recommends certbot
     fi
-    install -d -m 0755 "$webroot/.well-known/acme-challenge"
+    install -d -m 0755 "$webroot" "$webroot/.well-known" "$webroot/.well-known/acme-challenge"
     if [[ -s "$certdir/fullchain.pem" && -s "$certdir/privkey.pem" ]]; then
         write_nginx_config tls > "$work/nginx-candidate.conf"
     else
         write_nginx_config http > "$work/nginx-candidate.conf"
     fi
     apply_nginx_config
-
-    marker=$(python3 -c 'import secrets; print(secrets.token_hex(12))')
-    path="$webroot/.well-known/acme-challenge/$marker"
-    printf '%s' "$marker" > "$path"
-    chmod 0644 "$path"
-    local served
-    served=$(curl -fsS --noproxy "$domain" --max-time 5 --resolve "$domain:80:127.0.0.1" "http://$domain/.well-known/acme-challenge/$marker") || served=''
-    rm -f -- "$path"
-    if [[ "$served" != "$marker" ]]; then
-        printf 'The local Nginx ACME endpoint for %s did not return its verification file.\n' "$domain" >&2
-        return 1
-    fi
+    verify_nginx_acme
 
     certbot certonly --webroot -w "$webroot" -d "$domain" --cert-name "$domain" \
         --keep-until-expiring --deploy-hook 'nginx -t && nginx -s reload'
     write_nginx_config tls > "$work/nginx-candidate.conf"
     apply_nginx_config
 
-    curl -fsS --noproxy "$domain" --max-time 8 --resolve "$domain:443:127.0.0.1" "https://$domain/api/study/config" >/dev/null
+    curl -fsS --noproxy 127.0.0.1 --max-time 3 "http://127.0.0.1:$port/api/study/config" -o "$work/study-config.json"
+    if ! wait_for_nginx_response "https://$domain/api/study/config" "$domain:443:127.0.0.1" "$work/study-config.json"; then
+        printf 'The local HTTPS virtual host for %s did not return the study configuration.\n' "$domain" >&2
+        return 1
+    fi
     printf 'HTTPS verified on this server at https://%s/\n' "$domain"
 }
 
