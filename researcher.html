@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>研究员工作台 · 餐途</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/researcher.css">
+  <script type="module" src="/researcher.mjs"></script>
+</head>
+<body class="researcher">
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a href="/researcher" class="brand"><span class="brand-icon" aria-hidden="true">餐</span><span>研究员工作台</span></a>
+      <div class="header-actions"><a class="review-link" href="/">参与者界面</a><button class="text-button" id="logout" type="button" hidden>退出</button></div>
+    </div>
+  </header>
+
+  <main class="frame research-main">
+    <p id="loading" class="panel blank-state" role="status">正在加载工作台…</p>
+    <section id="login" class="panel login" aria-labelledby="login-heading" hidden>
+      <h1 id="login-heading">研究员登录</h1>
+      <p>登录后可以查看会话、导出数据和生成 Qualtrics 嵌入代码。</p>
+      <form id="login-form">
+        <label for="password">研究员密码</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">登录</button>
+        <p role="alert" id="login-error" hidden></p>
+      </form>
+    </section>
+
+    <div id="workspace" hidden>
+      <div class="research-heading">
+        <div><h1>配送研究数据</h1><p>查看参与者选择、问卷结果和会话原文。</p></div>
+        <div class="toolbar">
+          <button type="button" id="embed" class="secondary">嵌入 Qualtrics</button>
+          <a id="export" href="/api/researcher/export" class="primary">下载 CSV</a>
+        </div>
+      </div>
+
+      <div class="summary" aria-label="当前筛选的数据统计">
+        <div class="panel metric"><span>会话</span><strong id="total">0</strong></div>
+        <div class="panel metric"><span>已完成</span><strong id="completed">0</strong></div>
+        <div class="panel metric"><span>同意提前确认</span><strong id="agreed">0</strong></div>
+        <div class="panel metric"><span>拒绝提前确认</span><strong id="declined">0</strong></div>
+      </div>
+
+      <section class="panel records" aria-labelledby="records-heading">
+        <div class="records-head">
+          <div><h2 id="records-heading">会话记录</h2><p id="result-count" aria-live="polite"></p></div>
+          <form id="filters" class="filters">
+            <label>样本<select name="sample"><option value="">全部</option><option value="live">参与者</option><option value="demo">研究员测试</option></select></label>
+            <label>实验条件<select name="condition"><option value="">全部条件</option></select></label>
+            <label>调度信息<select name="info"><option value="">全部</option><option value="opaque">简版</option><option value="transparent">透明版</option></select></label>
+            <label>流程版本<select name="version"><option value="">全部</option><option value="draft-2">新版</option><option value="draft-1">旧版</option></select></label>
+            <label>状态<select name="status"><option value="">全部状态</option><option value="complete">已完成</option><option value="active">进行中</option></select></label>
+          </form>
+        </div>
+        <div class="table-wrap" tabindex="0" aria-label="会话记录表">
+          <table>
+            <thead><tr><th scope="col">会话</th><th scope="col">实验条件</th><th scope="col">调度信息</th><th scope="col">样本</th><th scope="col">结果</th><th scope="col">状态</th><th scope="col">开始时间</th><th scope="col"><span class="sr-only">详情</span></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="empty" hidden>没有符合筛选条件的记录。</p>
+        <div id="pagination" class="pagination" hidden>
+          <button class="secondary" type="button" id="previous">上一页</button><span id="page-text"></span><button class="secondary" type="button" id="next-page">下一页</button>
+        </div>
+      </section>
+
+      <section class="panel prompts" aria-labelledby="prompts-heading">
+        <header><div><h2 id="prompts-heading">条件与提示词</h2><p>选择一种条件打开测试会话。测试记录可在下载时排除。</p></div><div class="test-info"><span id="version" class="pill"></span><label>测试订单<select id="test-info"><option value="opaque">简版 · 隐藏调度</option><option value="transparent">透明版 · 显示调度</option></select></label></div></header>
+        <details class="common-prompt"><summary>查看三种条件共用的提示词</summary><p id="common-prompt"></p></details>
+        <div class="prompt-grid" id="prompts"></div>
+      </section>
+    </div>
+    <p id="page-error" class="error-panel" role="alert" hidden></p>
+  </main>
+
+  <dialog id="detail-dialog" class="research-dialog" aria-labelledby="detail-heading">
+    <div class="dialog-head"><div><h2 id="detail-heading">会话详情</h2><p id="detail-id"></p></div><form method="dialog"><button class="secondary" type="submit">关闭</button></form></div>
+    <div id="detail-content" class="dialog-body" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="embed-dialog" class="research-dialog" aria-labelledby="embed-heading">
+    <div class="dialog-head"><div><h2 id="embed-heading">嵌入 Qualtrics</h2><p>把参与者页面放进 Qualtrics 的描述性文本题。</p></div><form method="dialog"><button class="secondary" type="submit">关闭</button></form></div>
+    <div class="dialog-body embed-config">
+      <p id="preview-notice" class="embed-notice" hidden>当前为个人预览地址。正式嵌入时请换成参与者可访问的 HTTPS 地址。</p>
+      <label>参与者页面地址<input id="embed-url" type="url" placeholder="https://study.example.edu/" required></label>
+      <div class="embed-options">
+        <label>嵌入范围<select id="embed-mode"><option value="study">参与说明、聊天和问卷</option><option value="1">只嵌入聊天</option></select></label>
+        <label>语言<select id="embed-language"><option value="zh">简体中文</option><option value="en">English</option></select></label>
+      </div>
+      <label>实验条件<select id="embed-condition"><option value="">应用随机分配</option><option value="qualtrics">使用 Qualtrics 的 rider_condition 字段</option></select></label>
+      <div class="embed-action">
+        <button type="button" class="primary" id="copy-frame">复制 iframe</button>
+        <a class="secondary" id="preview-frame" target="_blank" rel="noopener">预览嵌入页面</a>
+      </div>
+      <textarea id="frame-code" rows="3" readonly aria-label="iframe HTML"></textarea>
+      <p class="support-text">将 iframe 粘贴到题目的 HTML 源码。选择下方的带回传版本，可以在完成后解锁 Qualtrics 的下一页。</p>
+      <details id="bridge-details">
+        <summary>回传选择并控制 Qualtrics 下一步</summary>
+        <div class="embed-bridge">
+          <button type="button" class="secondary" id="copy-mount">复制题目 HTML</button>
+          <textarea id="mount-code" rows="3" readonly aria-label="题目 HTML"></textarea>
+          <button type="button" class="secondary" id="copy-bridge">复制题目 JavaScript</button>
+          <textarea id="bridge-code" rows="5" readonly aria-label="题目 JavaScript"></textarea>
+          <p class="support-text">先在 Survey Flow 声明 rider_condition、rider_language、rider_decision、rider_reply_mode、rider_session_id、rider_elapsed_ms，再把代码分别粘贴到同一题的 HTML 和 JavaScript 编辑器。</p>
+        </div>
+      </details>
+      <p id="copy-status" class="copy-status" role="status"></p>
+    </div>
+  </dialog>
+</body>
+</html>
