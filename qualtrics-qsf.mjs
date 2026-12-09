@@ -6,6 +6,15 @@ const languageCopy = {
     blocks: ['Order scenario', 'Delivery chat', 'Questionnaire'],
     chat: 'Delivery chat',
     questionnaire: 'Please answer the following questions about your delivery experience.',
+    complaint: 'Would you file a complaint about this rider?',
+    complaintChoices: ['Yes', 'No'],
+    rating: 'Rate this rider (1–5 stars).',
+    responsibility: 'How much responsibility for the delay does each party bear?',
+    responsibilityHelp: 'Enter whole percentages that add up to 100%.',
+    parties: ['Rider', 'Restaurant', 'Platform algorithm'],
+    allocated: 'Allocated',
+    scale: 'How much do you agree with the following? (1 = Strongly disagree, 7 = Strongly agree)',
+    probe: 'What do you think the study was about? (optional)',
     next: 'Next',
   },
   zh: {
@@ -15,6 +24,15 @@ const languageCopy = {
     blocks: ['订单情景', '配送聊天', '问卷'],
     chat: '配送聊天',
     questionnaire: '请根据刚才的配送体验回答以下问题。',
+    complaint: '你会投诉这位骑手吗？',
+    complaintChoices: ['会', '不会'],
+    rating: '请给这位骑手打分（1–5 星）。',
+    responsibility: '三方各应承担多少延期责任？',
+    responsibilityHelp: '请填写整数百分比，三项合计为 100%。',
+    parties: ['骑手', '商家', '平台算法'],
+    allocated: '已分配',
+    scale: '你在多大程度上同意以下说法？（1 = 非常不同意，7 = 非常同意）',
+    probe: '你认为这项研究想了解什么？（选填）',
     next: '下一步',
   },
 };
@@ -27,7 +45,7 @@ function newId(prefix) {
   return prefix + '_' + Array.from(bytes, byte => idCharacters[byte % idCharacters.length]).join('');
 }
 
-function textQuestion(index, label, html, javascript) {
+function textQuestion(index, label, html, options = {}) {
   const id = 'QID' + index;
   return {
     QuestionID: id,
@@ -45,11 +63,64 @@ function textQuestion(index, label, html, javascript) {
     Language: [],
     NextChoiceId: 4,
     NextAnswerId: 1,
-    ...(javascript ? { QuestionJS: javascript } : {}),
+    ...options,
   };
 }
 
-export function qualtricsSurvey(language, embedHtml, bridge, fields) {
+function formChoices(labels, props = {}) {
+  const order = labels.map((_, index) => String(index + 1));
+  return {
+    Choices: Object.fromEntries(order.map((id, index) => [id, { Display: labels[index], ...props }])),
+    ChoiceOrder: order,
+    NextChoiceId: order.length + 1,
+  };
+}
+
+const requiredAnswer = { Settings: { ForceResponse: 'ON', ForceResponseType: 'ON', Type: 'None' } };
+
+function choiceQuestion(index, tag, question, labels, recode) {
+  return textQuestion(index, question, question, {
+    DataExportTag: tag,
+    QuestionType: 'MC',
+    Selector: 'SAHR',
+    SubSelector: 'TX',
+    Validation: requiredAnswer,
+    ...formChoices(labels),
+    ...(recode ? { RecodeValues: recode } : {}),
+  });
+}
+
+function allocationValidation(label) {
+  return `Qualtrics.SurveyEngine.addOnReady(function () {
+  const container = this.getQuestionContainer();
+  const inputs = Array.from(container.querySelectorAll('input[type="text"], input[type="number"]'))
+    .filter(input => !input.disabled);
+  if (inputs.length !== 3) return;
+  const total = document.createElement('p');
+  total.setAttribute('role', 'status');
+  container.append(total);
+  const validate = () => {
+    const values = inputs.map(input => input.value.trim());
+    const integers = values.every(value => /^\\d{1,3}$/.test(value) && Number(value) <= 100);
+    const sum = values.reduce((subtotal, value) => subtotal + (Number(value) || 0), 0);
+    total.textContent = ${JSON.stringify(label)} + ' ' + sum + ' / 100%';
+    const valid = integers && sum === 100;
+    if (valid) this.enableNextButton();
+    else this.disableNextButton();
+    return valid;
+  };
+  for (const input of inputs) {
+    input.inputMode = 'numeric';
+    input.addEventListener('input', validate);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !validate()) event.preventDefault();
+    });
+  }
+  validate();
+});`;
+}
+
+export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems) {
   const copy = languageCopy[language];
   const surveyId = newId('SV');
   const responseSetId = newId('RS');
@@ -62,11 +133,36 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields) {
     TertiaryAttribute: tertiary,
     Payload: payload,
   });
+  const questions = [
+    textQuestion(1, copy.blocks[0], '<p>' + copy.scenario + '</p>'),
+    textQuestion(2, copy.chat, embedHtml, { QuestionJS: bridge }),
+    textQuestion(3, copy.blocks[2], '<p>' + copy.questionnaire + '</p>'),
+    choiceQuestion(4, 'complain', copy.complaint, copy.complaintChoices, { 1: '1', 2: '0' }),
+    choiceQuestion(5, 'rating', copy.rating, ['1', '2', '3', '4', '5']),
+    textQuestion(6, copy.responsibility, '<p>' + copy.responsibility + '</p><p>' + copy.responsibilityHelp + '</p>', {
+      DataExportTag: 'responsibility',
+      QuestionType: 'TE',
+      Selector: 'FORM',
+      Validation: requiredAnswer,
+      ...formChoices(copy.parties, { TextEntry: 'on', InputWidth: 110 }),
+      QuestionJS: allocationValidation(copy.allocated),
+    }),
+    textQuestion(7, copy.scale, '<p>' + copy.scale + '</p>'),
+    ...surveyItems.map(([tag, zh, en], index) => choiceQuestion(
+      index + 8, tag, language === 'zh' ? zh : en, ['1', '2', '3', '4', '5', '6', '7'],
+    )),
+    textQuestion(surveyItems.length + 8, copy.probe, copy.probe, {
+      DataExportTag: 'probe',
+      QuestionType: 'TE',
+      Selector: 'ML',
+    }),
+  ];
+  const groups = [[questions[0]], [questions[1]], questions.slice(2)];
   const blocks = copy.blocks.map((name, i) => ({
     ID: newId('BL'),
     Type: i === 0 ? 'Default' : 'Standard',
     Description: name,
-    BlockElements: [{ Type: 'Question', QuestionID: 'QID' + (i + 1) }],
+    BlockElements: groups[i].map(question => ({ Type: 'Question', QuestionID: question.QuestionID })),
     Options: { BlockLocking: 'false', RandomizeQuestions: 'false', BlockVisibility: 'Expanded' },
   }));
   const trash = { ID: newId('BL'), Type: 'Trash', Description: 'Trash / Unused Questions', BlockElements: [] };
@@ -88,12 +184,6 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields) {
       Autofill: [],
     }))],
   };
-  const questions = [
-    textQuestion(1, copy.blocks[0], '<p>' + copy.scenario + '</p>'),
-    textQuestion(2, copy.chat, embedHtml, bridge),
-    textQuestion(3, copy.blocks[2], '<p>' + copy.questionnaire + '</p>'),
-  ];
-
   return {
     SurveyEntry: {
       SurveyID: surveyId,

@@ -77,6 +77,7 @@
             <label>回复 API<select id="api-provider" aria-describedby="provider-status"></select></label>
             <label>模型<input id="api-model" type="text" maxlength="160" spellcheck="false" required></label>
             <label>最大输出 Token<input id="max-tokens" type="number" min="16" max="1024" step="1" required></label>
+            <label>固定回复延迟<select id="reply-delay"></select></label>
           </div>
           <div class="settings-help">
             <p id="provider-status"></p>
@@ -112,7 +113,7 @@
         <button type="button" class="primary" data-qsf="zh" disabled>下载中文 QSF</button>
         <button type="button" class="primary" data-qsf="en" disabled>下载英文 QSF</button>
       </div>
-      <p class="support-text">模板内含情景说明、聊天和回传字段。导入后在问卷区块添加题目。</p>
+      <p class="support-text">模板内含情景说明、聊天、问卷题目和回传字段。</p>
       <p class="support-text">模板使用标准布局，由网页随机分配实验条件。</p>
       <details>
         <summary>嵌入已有问卷</summary>

@@ -24,13 +24,15 @@ python server.py
 
 「最大输出 Token」默认 160，可设置 16–1024。该上限适用于模型 API 的每次回复。
 
+「固定回复延迟」可选 1、2、3 或 5 秒，默认 1 秒，从每条参与者消息被服务器接收时开始计算。预设话术和模型回复共用该设置。模型生成时间超过设定值时，回复在生成后显示。设置版本随会话固定，CSV 的 `reply_delay_ms` 记录该版本的目标延迟。「提前确认」的决策耗时从确认卡随第二条回复发出时开始计算。
+
 ### Qwen / 通义千问
 
 在阿里云百炼选定地域并创建 API Key，把它写入服务端的 `DASHSCOPE_API_KEY`。接入地域默认是北京（`cn-beijing`）。新加坡的密钥使用 `DASHSCOPE_REGION=ap-southeast-1`，香港使用 `cn-hongkong`，美国弗吉尼亚使用 `us-east-1`。如果使用业务空间专属域名，再设置 `DASHSCOPE_WORKSPACE_ID`；东京和法兰克福分别使用 `ap-northeast-1` 和 `eu-central-1`，并填写对应工作空间 ID。从研究员页选择 Qwen 后，默认模型为 `qwen-plus`。 [百炼 API Key 文档](https://help.aliyun.com/zh/model-studio/get-api-key) · [接入域名和地域](https://help.aliyun.com/zh/model-studio/base-url)
 
 ## Qualtrics 嵌入与数据关联
 
-在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天和回传字段，采用标准布局，由应用随机分组。导入后，将你的同意书放在情景前，将你的量表题添加到 Questionnaire／问卷区块。
+在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天、问卷和回传字段，采用标准布局，由应用随机分组。问卷包括投诉、骑手评分、三方责任分配、原有的九个同意度条目和一题选填开放题。正式收集前，把你的同意书放在情景说明之前。
 
 如果项目创建时拒绝 QSF，可在空白 Survey 使用下方的手动嵌入方式保留聊天和数据回传。
 
@@ -51,5 +53,6 @@ python server.py
 | `rider_reply_mode` | `reply_mode` |
 | `rider_elapsed_ms` | `chat_elapsed_ms` |
 | `rider_decision_latency_ms` | `decision_latency_ms` |
+| `rider_reply_delay_ms` | `reply_delay_ms` |
 
 Simple Layout 在工作台选择对应布局，再将生成的 `__js_` 字段名添加到 Survey Flow。分别导出 Qualtrics 问卷和研究员 CSV，以 `rider_session_id`（Simple Layout 为 `__js_rider_session_id`）和 `session_id` 合并。聊天原文保存在应用中。正式发布前，用目标 Qualtrics 问卷的 Preview 完成一次聊天和作答，并确认导出的会话 ID 一致。

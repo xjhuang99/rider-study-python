@@ -134,7 +134,9 @@
 .participant #reply:disabled { background: #f6f4ee; opacity: .73; }
 .participant #send { min-height: 37px; padding-inline: 12px; }
 #chat-complete { padding: 4px; font-size: 13px; font-weight: 700; }
-.participant.embedded .order-main { max-width: 600px; padding-block: 7px; }
+.participant.embedded { min-height: 100dvh; background: #f2f0eb; }
+.participant.embedded .order-main { max-width: 600px; padding-block: 10px; }
+.participant.embedded .order-card, .participant.embedded .chat-header { background: #fbfaf7; }
 .participant.embedded .chat { height: clamp(410px, calc(100dvh - 14px), 660px); }
 @media (max-width: 530px) {
   .participant .order-main { padding: 13px 10px; }

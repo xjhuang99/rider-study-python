@@ -31,7 +31,8 @@
 
     const frame = document.createElement('iframe');
     frame.title = language === 'zh' ? '迟到订单与骑手聊天' : 'Late order and rider chat';
-    frame.style.cssText = 'display:block;width:100%;height:76vh;min-height:560px;border:0;';
+    Object.assign(mount.style, { background: '#f2f0eb', borderRadius: '12px', overflow: 'hidden' });
+    frame.style.cssText = 'display:block;width:100%;height:76vh;min-height:560px;border:0;background:#f2f0eb;';
     const status = document.createElement('p');
     status.hidden = true;
     status.setAttribute('role', 'alert');
@@ -56,6 +57,9 @@
         rider_elapsed_ms: String(result.elapsedMs),
       };
       if (latency !== undefined) fields.rider_decision_latency_ms = String(latency);
+      if ([1000, 2000, 3000, 5000].includes(result.replyDelayMs)) {
+        fields.rider_reply_delay_ms = String(result.replyDelayMs);
+      }
       const engine = Qualtrics.SurveyEngine;
       const save = simpleLayout ? engine.setJSEmbeddedData : engine.setEmbeddedData;
       try {

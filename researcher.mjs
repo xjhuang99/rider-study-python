@@ -80,6 +80,13 @@ function renderSettings() {
   provider.value = settings.provider;
   node('api-model').value = settings.model ?? '';
   node('max-tokens').value = settings.maxTokens;
+  const replyDelay = node('reply-delay');
+  replyDelay.replaceChildren(...config.replyDelaysMs.map(ms => {
+    const option = element('option', ms / 1000 + tr(' 秒', ' s'));
+    option.value = String(ms);
+    return option;
+  }));
+  replyDelay.value = String(settings.replyDelayMs);
   node('common-prompt').value = settings.commonPrompt;
   node('common-prompt').maxLength = config.promptLimit;
   node('settings-revision').textContent = tr('设置版本 ', "Settings revision ") + settings.revision;
@@ -155,6 +162,7 @@ async function saveSettings(event) {
     provider,
     model: node('api-model').value.trim(),
     maxTokens: node('max-tokens').valueAsNumber,
+    replyDelayMs: Number(node('reply-delay').value),
     commonPrompt: node('common-prompt').value,
     prompts: Object.fromEntries(Object.keys(config.conditions).map(key => [key, node('prompt-' + key).value])),
   };
@@ -265,6 +273,9 @@ function renderDetail(record, content) {
   const settings = record.model_settings;
   if (settings) {
     meta.append(pill(tr('设置版本 ', "Settings revision ") + settings.revision));
+    if (settings.replyDelayMs !== undefined) {
+      meta.append(pill(tr('回复延迟 ', 'Reply delay ') + settings.replyDelayMs / 1000 + tr(' 秒', ' s')));
+    }
     if (record.reply_mode === 'model') {
       meta.append(
         pill(providerLabel(settings.provider, config.providers[settings.provider])),
@@ -305,6 +316,7 @@ function escapeHtml(text) {
 const embeddedFields = [
   'rider_session_id', 'rider_condition', 'rider_language', 'rider_decision',
   'rider_reply_mode', 'rider_elapsed_ms', 'rider_decision_latency_ms',
+  'rider_reply_delay_ms',
 ];
 
 function embedMarkup(url, language, layout, assigned) {
@@ -316,12 +328,12 @@ function embedMarkup(url, language, layout, assigned) {
 function downloadQsf(language) {
   const url = getEmbedUrl();
   if (!url || !bridgeSource) return;
-  const survey = qualtricsSurvey(language, embedMarkup(url, language, 'classic', false), bridgeSource, embeddedFields);
+  const survey = qualtricsSurvey(language, embedMarkup(url, language, 'classic', false), bridgeSource, embeddedFields, config.surveyItems);
   const file = new Blob([JSON.stringify(survey, null, 2)], { type: 'application/json' });
   const fileUrl = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = fileUrl;
-  link.download = 'delivery-chat-study-' + language + '-v2.qsf';
+  link.download = 'delivery-chat-study-' + language + '-v3.qsf';
   document.body.append(link);
   link.click();
   link.remove();

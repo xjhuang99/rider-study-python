@@ -24,6 +24,8 @@ DASHSCOPE_REGIONS = (*DASHSCOPE_SHARED_HOSTS, "ap-northeast-1", "eu-central-1")
 HOST_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}")
 PROMPT_LIMIT = 3000
+REPLY_DELAYS_MS = (1000, 2000, 3000, 5000)
+DEFAULT_REPLY_DELAY_MS = REPLY_DELAYS_MS[0]
 
 
 def model_default(provider):
@@ -84,6 +86,7 @@ def default_settings():
         "model": model_default(PROVIDER),
         "temperature": None,
         "maxTokens": 160,
+        "replyDelayMs": DEFAULT_REPLY_DELAY_MS,
         "commonPrompt": LATE_ORDER_PROMPT,
         "prompts": {key: value["prompt"] for key, value in CONDITIONS.items()},
     }
@@ -106,6 +109,9 @@ def validate_settings(data):
     max_tokens = data.get("maxTokens")
     if type(max_tokens) is not int or not 16 <= max_tokens <= 1024:
         raise ValueError("invalid_model_settings")
+    delay = data.get("replyDelayMs", DEFAULT_REPLY_DELAY_MS)
+    if type(delay) is not int or delay not in REPLY_DELAYS_MS:
+        raise ValueError("invalid_model_settings")
     common = data.get("commonPrompt")
     prompts = data.get("prompts")
     if not isinstance(prompts, dict) or prompts.keys() != CONDITIONS.keys():
@@ -122,6 +128,7 @@ def validate_settings(data):
         "model": model,
         "temperature": temperature,
         "maxTokens": max_tokens,
+        "replyDelayMs": delay,
         "commonPrompt": common.strip(),
         "prompts": {key: value.strip() for key, value in prompts.items()},
     }

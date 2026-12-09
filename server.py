@@ -23,12 +23,12 @@ from database import (
     messages, now_ms, read_model_settings,
 )
 from model_settings import (
-    PROMPT_LIMIT, PROVIDER, PROVIDERS, default_settings, endpoint, model_default, provider_options, provider_ready,
-    request_parameters, validate_settings,
+    DEFAULT_REPLY_DELAY_MS, PROMPT_LIMIT, PROVIDER, PROVIDERS, REPLY_DELAYS_MS, default_settings, endpoint,
+    model_default, provider_options, provider_ready, request_parameters, validate_settings,
 )
 from study import (
     CLOSINGS, COMMON_PROMPT, CONDITIONS, LATE_ORDER_PROMPT, LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION,
-    OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES, PROMPT_VERSION,
+    OPENER, ORDER_PROMPT, ORDER_QUESTIONS, ORDER_REPLIES, PARTIES, PROMPT_VERSION,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -208,6 +208,7 @@ def csv_download(records):
         "started_at_utc", "first_message_at_utc", "decision_at_utc", "completed_at_utc",
         "chat_elapsed_ms", "request_at_utc", "decision_latency_ms", "transcript_json",
         "settings_revision", "api_provider", "temperature", "max_output_tokens", "common_prompt", "condition_prompt",
+        "reply_delay_ms",
     ])
     for record in records:
         settings = record["model_settings"] or {}
@@ -226,6 +227,7 @@ def csv_download(records):
             settings.get("revision"), settings.get("provider"), model_settings.get("temperature"),
             model_settings.get("maxTokens"), csv_text(model_settings.get("commonPrompt")),
             csv_text(model_settings.get("prompts", {}).get(record["condition"])),
+            settings.get("replyDelayMs"),
         ])
     return output.getvalue().encode("utf-8-sig")
 
@@ -368,6 +370,11 @@ class Handler(BaseHTTPRequestHandler):
             }
             if record["request_at"] is not None:
                 response["completion"]["decisionLatencyMs"] = max(0, record["decision_at"] - record["request_at"])
+            revision = record["settings_revision"]
+            if revision is not None:
+                delay = read_model_settings(db, revision).get("replyDelayMs")
+                if delay is not None:
+                    response["completion"]["replyDelayMs"] = delay
         return response
 
     def start(self):
@@ -419,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
             revision = record["settings_revision"]
             settings = (
                 read_model_settings(db, revision)
-                if action in ("open", "reply") and record["reply_mode"] == "model" and revision is not None
+                if action in ("open", "reply") and revision is not None
                 else None
             )
 
@@ -429,6 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         decision = None
         requested_at = now_ms()
         if action in ("open", "reply"):
+            started = time.monotonic()
             user_text = OPENER[record["language"]] if action == "open" else data.get("text")
             if not isinstance(user_text, str) or not user_text.strip() or len(user_text) > 300:
                 raise Problem(400, "invalid_message")
@@ -436,6 +444,10 @@ class Handler(BaseHTTPRequestHandler):
             transcript = [{"role": item["role"], "content": item["content"]} for item in history]
             transcript.append({"role": "user", "content": user_text})
             reply = rider_reply(record, transcript, len(history) // 2, settings)
+            if settings and (delay := settings.get("replyDelayMs", 0)):
+                remaining = delay / 1000 - (time.monotonic() - started)
+                if remaining > 0:
+                    time.sleep(remaining)
         elif action == "decide":
             decision = data.get("decision")
             if decision not in ("agree", "decline"):
@@ -512,6 +524,8 @@ class Handler(BaseHTTPRequestHandler):
                 "modelSettings": settings,
                 "providers": provider_options(),
                 "promptLimit": PROMPT_LIMIT,
+                "replyDelaysMs": REPLY_DELAYS_MS,
+                "surveyItems": ORDER_QUESTIONS,
             })
         elif self.command == "POST" and path == "/api/researcher/settings":
             self.save_settings()
@@ -588,13 +602,16 @@ def main():
             except ValueError as error:
                 raise SystemExit("Check the initial LLM provider credentials, URL, and model in the server environment.") from error
             insert_model_settings(db, settings)
-        elif current["commonPrompt"] != LATE_ORDER_PROMPT and (
-            current["commonPrompt"] == ORDER_PROMPT
-            or " ".join(current["commonPrompt"].split()) == LATE_ORDER_PROMPT
-        ):
+        else:
             settings = {key: value for key, value in current.items() if key != "revision"}
-            settings["commonPrompt"] = LATE_ORDER_PROMPT
-            insert_model_settings(db, settings)
+            settings.setdefault("replyDelayMs", DEFAULT_REPLY_DELAY_MS)
+            if (
+                current["commonPrompt"] == ORDER_PROMPT
+                or " ".join(current["commonPrompt"].split()) == LATE_ORDER_PROMPT
+            ):
+                settings["commonPrompt"] = LATE_ORDER_PROMPT
+            if current != {"revision": current["revision"], **settings}:
+                insert_model_settings(db, settings)
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "3000"))
     with ThreadingHTTPServer((host, port), Handler) as server:
