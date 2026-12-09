@@ -64,6 +64,7 @@ async function enterWorkspace() {
 function providerLabel(provider, item) {
   if (provider === 'script') return tr('预设话术', 'Scripted replies');
   if (provider === 'custom') return tr('自定义兼容 API', 'Custom compatible API');
+  if (provider === 'qwen') return tr(item.label, 'Qwen / Alibaba Cloud');
   return item.label;
 }
 
@@ -117,10 +118,24 @@ function showProviderState() {
   const option = config.providers[provider];
   node('api-model').disabled = provider === 'script';
   node('save-settings').disabled = savingSettings || !option.ready;
+  const qwenLink = node('qwen-key-link');
+  qwenLink.hidden = provider !== 'qwen';
+  if (provider === 'qwen') {
+    qwenLink.textContent = tr('获取百炼 API Key', 'Get a Model Studio API key');
+    qwenLink.href = tr(
+      'https://help.aliyun.com/zh/model-studio/get-api-key',
+      'https://www.alibabacloud.com/help/en/model-studio/get-api-key',
+    );
+  }
   if (provider === 'script') {
     node('provider-status').textContent = tr(
       '当前使用预设话术。保存的提示词和输出上限会在启用模型 API 时生效。',
       'Scripted replies are active. Saved prompts and the output limit take effect when a model API is enabled.',
+    );
+  } else if (provider === 'qwen' && !option.ready) {
+    node('provider-status').textContent = tr(
+      '请在服务器设置 DASHSCOPE_API_KEY，确认接入地域后重启服务。',
+      'Set DASHSCOPE_API_KEY on the server, confirm its region, and restart the service.',
     );
   } else if (!option.ready) {
     const required = provider === 'custom' ? 'LLM_CHAT_URL' : option.keyVariable;

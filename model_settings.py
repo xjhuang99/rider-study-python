@@ -10,9 +10,18 @@ PROVIDER = os.environ.get("LLM_PROVIDER", "custom" if os.environ.get("LLM_CHAT_U
 PROVIDERS = {
     "script": ("预设话术", None, None, None),
     "deepseek": ("DeepSeek", "https://api.deepseek.com/chat/completions", "deepseek-v4-flash", "DEEPSEEK_API_KEY"),
+    "qwen": ("Qwen / 通义千问", None, "qwen-plus", "DASHSCOPE_API_KEY"),
     "openai": ("OpenAI / GPT", "https://api.openai.com/v1/chat/completions", "gpt-5.4-mini", "OPENAI_API_KEY"),
     "custom": ("自定义兼容 API", None, None, "LLM_API_KEY"),
 }
+DASHSCOPE_SHARED_HOSTS = {
+    "cn-beijing": "dashscope.aliyuncs.com",
+    "ap-southeast-1": "dashscope-intl.aliyuncs.com",
+    "cn-hongkong": "cn-hongkong.dashscope.aliyuncs.com",
+    "us-east-1": "dashscope-us.aliyuncs.com",
+}
+DASHSCOPE_REGIONS = (*DASHSCOPE_SHARED_HOSTS, "ap-northeast-1", "eu-central-1")
+HOST_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}")
 PROMPT_LIMIT = 3000
 
@@ -24,10 +33,26 @@ def model_default(provider):
     return default
 
 
+def qwen_url():
+    region = os.environ.get("DASHSCOPE_REGION", "cn-beijing")
+    workspace = os.environ.get("DASHSCOPE_WORKSPACE_ID")
+    if region not in DASHSCOPE_REGIONS:
+        return None
+    if workspace:
+        if not HOST_LABEL.fullmatch(workspace):
+            return None
+        host = f"{workspace}.{region}.maas.aliyuncs.com"
+    else:
+        host = DASHSCOPE_SHARED_HOSTS.get(region)
+    return f"https://{host}/compatible-mode/v1/chat/completions" if host else None
+
+
 def endpoint(provider):
     _, url, _, key_name = PROVIDERS[provider]
     if provider == "custom":
         url = os.environ.get("LLM_CHAT_URL")
+    elif provider == "qwen":
+        url = qwen_url()
     key = os.environ.get(key_name) if key_name else None
     return url, key
 

@@ -43,6 +43,7 @@ summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 }
 #settings-form textarea { font-size: 13px; line-height: 1.5; }
 .settings-help, #settings-status { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.settings-help a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .common-prompt { display: grid; gap: 5px; }
 .condition-heading { font-size: 15px; }
 .settings-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

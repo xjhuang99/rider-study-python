@@ -575,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     global RESEARCHER_PASSWORD
     if PROVIDER not in PROVIDERS:
-        raise SystemExit("LLM_PROVIDER must be script, deepseek, openai, or custom.")
+        raise SystemExit("LLM_PROVIDER must be one of: " + ", ".join(PROVIDERS))
     if not RESEARCHER_PASSWORD:
         RESEARCHER_PASSWORD = secrets.token_urlsafe(15)
         print(f"Temporary researcher password: {RESEARCHER_PASSWORD}", flush=True)

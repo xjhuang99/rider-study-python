@@ -20,9 +20,13 @@ python server.py
 | `human_no_play` | 普通骑手的第一人称自然回复 |
 | `play_bid` | 自然回复中加入轻松的玩笑和接梗机会 |
 
-默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
+默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，Qwen 使用 `DASHSCOPE_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
 
 「最大输出 Token」默认 160，可设置 16–1024。该上限适用于模型 API 的每次回复。
+
+### Qwen / 通义千问
+
+在阿里云百炼选定地域并创建 API Key，把它写入服务端的 `DASHSCOPE_API_KEY`。接入地域默认是北京（`cn-beijing`）。新加坡的密钥使用 `DASHSCOPE_REGION=ap-southeast-1`，香港使用 `cn-hongkong`，美国弗吉尼亚使用 `us-east-1`。如果使用业务空间专属域名，再设置 `DASHSCOPE_WORKSPACE_ID`；东京和法兰克福分别使用 `ap-northeast-1` 和 `eu-central-1`，并填写对应工作空间 ID。从研究员页选择 Qwen 后，默认模型为 `qwen-plus`。 [百炼 API Key 文档](https://help.aliyun.com/zh/model-studio/get-api-key) · [接入域名和地域](https://help.aliyun.com/zh/model-studio/base-url)
 
 ## Qualtrics 嵌入与数据关联
 
