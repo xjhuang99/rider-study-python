@@ -28,7 +28,7 @@ from model_settings import (
 )
 from study import (
     CLOSINGS, COMMON_PROMPT, CONDITIONS, LATE_ORDER_PROMPT, LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION,
-    OPENER, ORDER_PROMPT, ORDER_QUESTIONS, ORDER_REPLIES, PARTIES, PROMPT_VERSION,
+    OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES, PROMPT_VERSION, QUALTRICS_AGREEMENT_ITEMS,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -525,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
                 "providers": provider_options(),
                 "promptLimit": PROMPT_LIMIT,
                 "replyDelaysMs": REPLY_DELAYS_MS,
-                "surveyItems": ORDER_QUESTIONS,
+                "surveyItems": QUALTRICS_AGREEMENT_ITEMS,
             })
         elif self.command == "POST" and path == "/api/researcher/settings":
             self.save_settings()

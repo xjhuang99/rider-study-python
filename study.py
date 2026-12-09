@@ -134,4 +134,16 @@ ORDER_QUESTIONS = (
     ("believed_human", "我认为和我聊天的骑手是真人。", "I thought the rider I chatted with was a real person."),
 )
 
+QUALTRICS_AGREEMENT_ITEMS = (
+    ("human1", "这位骑手给我的感觉是一个真实、有血有肉的人。", "The rider comes across as a real, living person."),
+    ("human2", "我觉得这位骑手不只是一种配送工具，也是有自己生活的个体。", "I feel the rider is not just a delivery tool, but an individual with a life of their own."),
+    ("human3", "我认为这位骑手在配送时也会感到压力、疲惫和沮丧。", "I think this rider also feels stress, tiredness and frustration while delivering."),
+    ("human4", "这位骑手有自己的想法和判断，并非只是遵循系统的指令。", "This rider has their own thoughts and judgment, not just following the system's instructions."),
+    ("human5", "我认为这位骑手和我地位平等。", "I see this rider as a person equal to me."),
+    ("human6", "与这位骑手聊天时，我觉得对方丝毫不比我低一等。", "In talking with this rider, I felt the rider was in no way beneath me."),
+    ("mc_nonliteral", "骑手的消息里有些表达不能完全按字面意思理解。", "The rider's message used some expressions that cannot be taken entirely literally."),
+    ("mc_role", "骑手的消息让骑手或顾客扮演了一个不同于配送中通常身份的角色。", "The rider's message cast the rider or the customer in a role other than their usual delivery roles."),
+    ("believed_human", "我相信和我聊天的骑手是真实的研究参与者。", "I believe the rider I chatted with was a real participant."),
+)
+
 PARTIES = ("rider", "merchant", "algorithm")
