@@ -29,7 +29,7 @@
       <header class="order-heading">
         <div>
           <h1 id="brief-title" data-t="title" tabindex="-1">订单超时</h1>
-          <p id="order-status" class="tracking-pill"><i aria-hidden="true"></i><span data-t="status">配送中 · 已超时 12 分钟</span></p>
+          <p id="order-status" class="tracking-pill"><i aria-hidden="true"></i><span id="order-status-text" data-t="status">配送中 · 已超时 12 分钟</span></p>
         </div>
         <span class="order-number" data-t="orderId">订单尾号 7318</span>
       </header>
@@ -89,7 +89,7 @@
         <div id="chat-closing" class="messages closing-messages" hidden></div>
       </div>
 
-      <footer class="chat-footer">
+      <footer id="chat-footer" class="chat-footer">
         <div id="quick" class="quick"><button type="button" class="opener" id="opener"><span id="opener-text">我的订单到哪了？</span><span class="send-arrow" aria-hidden="true">↗</span></button></div>
         <form id="reply-form">
           <label class="sr-only" for="reply" data-t="replyLabel">回复骑手</label>
@@ -97,7 +97,16 @@
           <button class="primary" type="submit" id="send" data-t="send" disabled>发送</button>
         </form>
         <p id="chat-footer-note" data-t="choose" hidden>请在上方选择是否同意。</p>
-        <p id="chat-complete" role="status" data-t="complete" hidden>聊天已结束。</p>
+        <div class="chat-complete" id="chat-complete" hidden>
+          <div class="delivery-end" role="status">
+            <span class="delivery-end-icon" aria-hidden="true">✓</span>
+            <div>
+              <strong data-t="delivered">订单已送达</strong>
+              <p data-t="chatEnded">本次骑手会话已结束。</p>
+            </div>
+          </div>
+          <button class="primary" id="continue-feedback" type="button" data-t="feedback" hidden>评价本次配送</button>
+        </div>
       </footer>
     </section>
 

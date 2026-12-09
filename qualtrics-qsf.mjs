@@ -231,7 +231,10 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
     ID: newId('BL'),
     Type: i === 0 ? 'Default' : 'Standard',
     Description: name,
-    BlockElements: groups[i].map(question => ({ Type: 'Question', QuestionID: question.QuestionID })),
+    BlockElements: groups[i].flatMap(question => [
+      ...(question.DataExportTag === 'agreement' ? [{ Type: 'Page Break' }] : []),
+      { Type: 'Question', QuestionID: question.QuestionID },
+    ]),
     Options: { BlockLocking: 'false', RandomizeQuestions: 'false', BlockVisibility: 'Expanded' },
   }));
   const trash = { ID: newId('BL'), Type: 'Trash', Description: 'Trash / Unused Questions', BlockElements: [] };

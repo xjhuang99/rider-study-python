@@ -36,13 +36,15 @@ python server.py
 
 九个同意度条目使用一张 Qualtrics 单选矩阵，并按 1–7 编码。使用题目导出标签时，`agreement_1` 至 `agreement_9` 依次对应 `human1`、`human2`、`human3`、`human4_r`、`mc_nonliteral`、`mc_role`、`tc_why_late`、`tc_how_dispatch` 和 `believed_human`。
 
+同意度矩阵前有一个 Qualtrics 原生 Page Break，矩阵从新的一页开始。
+
 如果项目创建时拒绝 QSF，可在空白 Survey 使用下方的手动嵌入方式保留聊天和数据回传。
 
 如果已有 Qualtrics 项目，展开工作台中的「嵌入已有问卷」，使用以下步骤。
 
 1. 参与说明和同意书。
 2. 添加一题 **Descriptive Text**，用于展示迟到订单和聊天。在研究员工作台点「嵌入 Qualtrics」，将题目 HTML 和 JavaScript 粘贴进同一题的两个编辑器。
-3. 后续问卷。聊天结束时，嵌入脚本通过 `postMessage` 接收本次会话的数据，写入 Embedded Data，启用「下一步」。
+3. 后续问卷。聊天结束时，嵌入脚本通过 `postMessage` 接收本次会话的数据，写入 Embedded Data。参与者可从会话结束栏的「评价本次配送」进入问卷。
 
 在 Survey Flow 中，先添加 Embedded Data，再进入聊天题所在区块。若使用 Qualtrics Randomizer，先把 `rider_condition` 赋值为三种条件之一，同时在工作台选「使用 Qualtrics 的 rider_condition 字段」。否则应用随机分组。
 

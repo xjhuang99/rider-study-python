@@ -10,6 +10,8 @@
 .order-number { padding-top: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .tracking-pill { display: inline-flex; gap: 7px; align-items: center; margin-top: 9px; padding: 5px 9px; border-radius: 6px; background: #fff1dc; color: #7d4614; font-size: 13px; font-weight: 750; }
 .tracking-pill i { width: 6px; height: 6px; border-radius: 50%; background: #c87b27; }
+.tracking-pill.delivered { background: #e3eee3; color: #356441; }
+.tracking-pill.delivered i { background: #4d8055; }
 .brief-meal { display: flex; align-items: center; gap: 11px; }
 .brief-meal img, .order-strip img { object-fit: cover; flex: none; border-radius: 8px; background: #e8dac0; }
 .brief-meal h2 { font-size: 16px; }
@@ -133,7 +135,12 @@
 .participant #reply { min-height: 37px; background: white; font-size: 14px; }
 .participant #reply:disabled { background: #f6f4ee; opacity: .73; }
 .participant #send { min-height: 37px; padding-inline: 12px; }
-#chat-complete { padding: 4px; font-size: 13px; font-weight: 700; }
+.participant .chat-footer.is-closed { padding: 13px; background: #f3f2ee; border-color: #e6e4dd; }
+.chat-complete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.delivery-end { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.delivery-end strong { font-size: 14px; }
+.delivery-end p { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.delivery-end-icon { flex: 0 0 28px; display: grid; place-items: center; height: 28px; border-radius: 50%; color: #356441; background: #e3eee3; font-weight: 750; }
 .participant.embedded { min-height: 100dvh; background: #f2f0eb; }
 .participant.embedded .order-main { max-width: 600px; padding-block: 10px; }
 .participant.embedded .order-card, .participant.embedded .chat-header { background: #fbfaf7; }
@@ -144,5 +151,6 @@
   .order-number { display: none; }
   #enter-chat { width: 100%; }
   .participant #reply { font-size: 16px; }
+  #continue-feedback { width: 100%; }
   .map-road, .map-park { display: none; }
 }

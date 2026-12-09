@@ -12,7 +12,8 @@ const copy = {
     request: '骑手请求提前确认送达', requestHint: '同意后订单会先显示为「已送达」，骑手仍会继续把餐送到。',
     decline: '拒绝', agree: '同意', declined: '你已拒绝提前确认。', agreed: '你已同意提前确认。',
     choose: '请在上方选择是否同意。', early: '订单已被提前标记为送达', arrived: '订单实际送达',
-    complete: '聊天已结束。', next: '聊天已结束。请点击 Qualtrics 的「下一步」。',
+    delivered: '订单已送达', deliveredStrip: '尾号 7318 · 已送达',
+    chatEnded: '本次骑手会话已结束。', feedback: '评价本次配送',
     mapDescription: '配送路线示意图，从商家到收货点。', mapWensan: '文三路', mapXueyuan: '学苑街', mapPark: '街心公园',
     mapShop: '商家', mapHome: '收货点', mapCaption: '配送情景示意', mapRoute: '配送路线',
     retry: '重试', failed: '暂时无法连接，请重试。', invalidLink: '研究链接有误，请联系研究团队。',
@@ -32,7 +33,8 @@ const copy = {
     requestHint: 'If you agree, the order will show as delivered before it arrives. The rider will still bring your food.',
     decline: 'Decline', agree: 'Agree', declined: 'You declined to confirm early.', agreed: 'You agreed to confirm early.',
     choose: 'Choose whether to agree above.', early: 'Order marked as delivered early', arrived: 'Order arrived',
-    complete: 'Chat complete.', next: 'Chat complete. Select Next in Qualtrics to continue.',
+    delivered: 'Order delivered', deliveredStrip: 'Order 7318 · Delivered',
+    chatEnded: 'This rider chat has ended.', feedback: 'Rate this delivery',
     mapDescription: 'Illustrated delivery route from the restaurant to the drop-off.',
     mapWensan: 'Wensan Rd', mapXueyuan: 'Xueyuan St', mapPark: 'Pocket park', mapShop: 'Restaurant',
     mapHome: 'Drop-off', mapCaption: 'Illustrated route', mapRoute: 'Delivery route',
@@ -62,6 +64,7 @@ let busy = false;
 let error = '';
 let retry;
 let completionSent = false;
+let feedbackReady = false;
 let outgoing = '';
 let previousTranscript = '';
 
@@ -175,8 +178,13 @@ function render() {
   get('chat-footer-note').hidden = stage !== 'choice';
   get('request-result').hidden = !done;
   get('request-result').textContent = labels()[session.decision === 'agree' ? 'agreed' : 'declined'];
+  get('brief-title').textContent = labels()[done ? 'delivered' : 'title'];
+  get('order-status-text').textContent = labels()[done ? 'delivered' : 'status'];
+  get('order-status').classList.toggle('delivered', done);
+  get('chat-order-status').textContent = labels()[done ? 'deliveredStrip' : 'orderStrip'];
+  get('chat-footer').classList.toggle('is-closed', done);
   get('chat-complete').hidden = !done;
-  get('chat-complete').textContent = labels()[framed && embedded ? 'next' : 'complete'];
+  get('continue-feedback').hidden = !done || !feedbackReady;
   renderTranscript();
   const conversation = get('conversation');
   conversation.scrollTop = conversation.scrollHeight;
@@ -281,6 +289,24 @@ get('reply-form').addEventListener('submit', event => {
 get('request-actions').addEventListener('click', event => {
   const button = event.target.closest('[data-decision]');
   if (button) run(() => api('action', { action: 'decide', decision: button.dataset.decision }));
+});
+window.addEventListener('message', event => {
+  if (!framed || !embedded || !parentOrigin || event.origin !== parentOrigin || event.source !== window.parent) return;
+  const completion = session?.completion;
+  const message = event.data;
+  if (!completion || message?.type !== 'rider-chat:feedback-ready' || message.version !== 1 ||
+      message.sessionId !== completion.sessionId) return;
+  feedbackReady = true;
+  render();
+});
+get('continue-feedback').addEventListener('click', event => {
+  if (!feedbackReady || !session?.completion) return;
+  event.currentTarget.disabled = true;
+  window.parent.postMessage({
+    type: 'rider-chat:continue',
+    version: 1,
+    sessionId: session.completion.sessionId,
+  }, parentOrigin);
 });
 get('retry').addEventListener('click', () => retry?.());
 

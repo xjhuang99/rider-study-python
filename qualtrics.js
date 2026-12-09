@@ -36,11 +36,25 @@
     const status = document.createElement('p');
     status.hidden = true;
     status.setAttribute('role', 'alert');
+    const nativeNext = document.getElementById('NextButton');
+    const advance = typeof question.clickNextButton === 'function'
+      ? () => question.clickNextButton()
+      : nativeNext && (() => nativeNext.click());
+    let savedSessionId;
+    let advancing = false;
 
     const onMessage = event => {
       if (event.origin !== chatUrl.origin || event.source !== frame.contentWindow) return;
       const result = event.data;
-      if (result?.type !== 'rider-chat:complete' || result.version !== 1) return;
+      if (result?.version !== 1) return;
+      if (result.type === 'rider-chat:continue') {
+        if (advance && savedSessionId && result.sessionId === savedSessionId && !advancing) {
+          advancing = true;
+          advance();
+        }
+        return;
+      }
+      if (result.type !== 'rider-chat:complete' || savedSessionId) return;
       if (!conditions.includes(result.condition) || (condition && result.condition !== condition)) return;
       if (result.language !== language || !['agree', 'decline'].includes(result.decision)) return;
       if (!['script', 'model'].includes(result.replyMode) || !/^[a-f0-9]{32}$/.test(result.sessionId)) return;
@@ -70,8 +84,15 @@
         status.hidden = false;
         return;
       }
+      savedSessionId = result.sessionId;
       question.enableNextButton();
-      cleanUp();
+      if (advance) {
+        frame.contentWindow.postMessage({
+          type: 'rider-chat:feedback-ready', version: 1, sessionId: savedSessionId,
+        }, chatUrl.origin);
+      } else {
+        cleanUp();
+      }
     };
 
     window.addEventListener('message', onMessage);
