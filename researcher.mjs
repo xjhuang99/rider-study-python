@@ -333,7 +333,7 @@ function downloadQsf(language) {
   const fileUrl = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = fileUrl;
-  link.download = 'delivery-chat-study-' + language + '-v4.qsf';
+  link.download = 'delivery-chat-study-' + language + '-v5.qsf';
   document.body.append(link);
   link.click();
   link.remove();

@@ -2,8 +2,19 @@ const languageCopy = {
   en: {
     code: 'EN',
     name: 'Delivery chat study — English',
+    consent: {
+      title: 'Delivery chat study',
+      introduction: "In this study you will play a food-delivery customer. Your order may be late, and you will chat with the rider handling it in the platform's chat window.",
+      details: [
+        'The rider is played by another online participant; you will be matched in real time.',
+        'Please reply naturally, as you would when ordering delivery.',
+        'A few short questions follow the chat. About 5 minutes in total.',
+        'Data are anonymous and used for research only. You may stop at any time.',
+      ],
+      agreement: 'I have read the information above and agree to take part.',
+    },
     scenario: 'Imagine this is your own order. You were hungry at lunchtime and ordered delivery. It is now past the promised delivery time.',
-    blocks: ['Order scenario', 'Delivery chat', 'Questionnaire'],
+    blocks: ['Study information and consent', 'Order scenario', 'Delivery chat', 'Questionnaire'],
     chat: 'Delivery chat',
     questionnaire: 'Please answer the following questions about your delivery experience.',
     complaint: 'Would you file a complaint about this rider?',
@@ -24,8 +35,19 @@ const languageCopy = {
   zh: {
     code: 'ZH-S',
     name: '外卖配送聊天研究（简体中文）',
+    consent: {
+      title: '外卖配送聊天研究',
+      introduction: '在这项研究中，你将扮演一位点外卖的顾客。你的订单可能会延迟送达，你将在平台的聊天窗口与负责这笔订单的骑手交流。',
+      details: [
+        '骑手由另一位在线参与者扮演。系统会实时匹配你们。',
+        '请像平时点外卖时一样自然地回复。',
+        '聊天结束后有几道简短的问题。整个过程约需 5 分钟。',
+        '数据匿名，仅用于研究。你可以随时退出。',
+      ],
+      agreement: '我已阅读上述信息，并同意参加这项研究。',
+    },
     scenario: '请想象这是你自己的订单。午饭时间你饿了，于是点了外卖。现在已经过了原本承诺的送达时间。',
-    blocks: ['订单情景', '配送聊天', '问卷'],
+    blocks: ['研究说明与参与同意', '订单情景', '配送聊天', '问卷'],
     chat: '配送聊天',
     questionnaire: '请根据刚才的配送体验回答以下问题。',
     complaint: '你会投诉这位骑手吗？',
@@ -85,6 +107,20 @@ function formChoices(labels, props = {}) {
 }
 
 const requiredAnswer = { Settings: { ForceResponse: 'ON', ForceResponseType: 'ON', Type: 'None' } };
+
+function consentQuestion(copy) {
+  const { title, introduction, details, agreement } = copy.consent;
+  const instructions = '<h1>' + title + '</h1><p>' + introduction + '</p><ul>'
+    + details.map(detail => '<li>' + detail + '</li>').join('') + '</ul>';
+  return textQuestion(9, copy.blocks[0], instructions, {
+    DataExportTag: 'consent',
+    QuestionType: 'MC',
+    Selector: 'MAVR',
+    SubSelector: 'TX',
+    Validation: { Settings: { ...requiredAnswer.Settings, Type: 'MinChoices', MinChoices: '1' } },
+    ...formChoices([agreement]),
+  });
+}
 
 function choiceQuestion(index, tag, question, labels, recode) {
   return textQuestion(index, question, question, {
@@ -168,10 +204,10 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
     TertiaryAttribute: tertiary,
     Payload: payload,
   });
-  const questions = [
-    textQuestion(1, copy.blocks[0], '<p>' + copy.scenario + '</p>'),
-    textQuestion(2, copy.chat, embedHtml, { QuestionJS: bridge }),
-    textQuestion(3, copy.blocks[2], '<p>' + copy.questionnaire + '</p>'),
+  const scenario = textQuestion(1, copy.blocks[1], '<p>' + copy.scenario + '</p>');
+  const chat = textQuestion(2, copy.chat, embedHtml, { QuestionJS: bridge });
+  const questionnaire = [
+    textQuestion(3, copy.blocks[3], '<p>' + copy.questionnaire + '</p>'),
     choiceQuestion(4, 'complain', copy.complaint, copy.complaintChoices, { 1: '1', 2: '0' }),
     choiceQuestion(5, 'rating', copy.rating, ['1', '2', '3', '4', '5']),
     textQuestion(6, copy.responsibility, '<p>' + copy.responsibility + '</p><p>' + copy.responsibilityHelp + '</p>', {
@@ -189,7 +225,8 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
       Selector: 'ML',
     }),
   ];
-  const groups = [[questions[0]], [questions[1]], questions.slice(2)];
+  const groups = [[consentQuestion(copy)], [scenario], [chat], questionnaire];
+  const questions = groups.flat();
   const blocks = copy.blocks.map((name, i) => ({
     ID: newId('BL'),
     Type: i === 0 ? 'Default' : 'Standard',

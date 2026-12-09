@@ -55,7 +55,7 @@ const english = {
   '参与者页面地址': 'Participant page URL',
   '下载中文 QSF': 'Download Chinese QSF',
   '下载英文 QSF': 'Download English QSF',
-  '模板内含情景说明、聊天、问卷题目和回传字段。': 'Each template includes the scenario, chat, questionnaire, and embedded data.',
+  '模板内含参与说明和同意项、订单情景、聊天、问卷题目和回传字段。': 'Each template includes study information and consent, the order scenario, chat, questionnaire, and embedded data.',
   '模板使用标准布局，由网页随机分配实验条件。': 'The templates use the standard layout and assign conditions in the delivery app.',
   '嵌入已有问卷': 'Embed in an existing survey',
   '语言': 'Language',
