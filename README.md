@@ -32,6 +32,8 @@ python server.py
 
 在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天和回传字段，采用标准布局，由应用随机分组。导入后，将你的同意书放在情景前，将你的量表题添加到 Questionnaire／问卷区块。
 
+如果项目创建时拒绝 QSF，可在空白 Survey 使用下方的手动嵌入方式保留聊天和数据回传。
+
 如果已有 Qualtrics 项目，展开工作台中的「嵌入已有问卷」，使用以下步骤。
 
 1. 参与说明和同意书。
