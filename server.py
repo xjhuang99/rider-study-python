@@ -18,21 +18,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from database import ORDER_QUESTION_KEYS, QUESTION_KEYS, connect, detail, initialize, list_records, messages, now_ms
+from database import (
+    ORDER_QUESTION_KEYS, QUESTION_KEYS, connect, detail, initialize, insert_model_settings, list_records,
+    messages, now_ms, read_model_settings,
+)
+from model_settings import (
+    PROMPT_LIMIT, PROVIDER, PROVIDERS, default_settings, endpoint, model_default, provider_options, provider_ready,
+    request_parameters, validate_settings,
+)
 from study import CLOSINGS, COMMON_PROMPT, CONDITIONS, LEGACY_PROMPT_VERSION, OPENER, ORDER_PROMPT, ORDER_QUESTIONS, ORDER_REPLIES, PARTIES, PROMPT_VERSION, QUESTIONS
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("STUDY_DB_PATH", ROOT / "private" / "study.sqlite3"))
-PROVIDER = os.environ.get("LLM_PROVIDER", "custom" if os.environ.get("LLM_CHAT_URL") else "script")
-MODEL_PRESETS = {
-    "deepseek": ("https://api.deepseek.com/chat/completions", "deepseek-v4-flash", "DEEPSEEK_API_KEY"),
-    "openai": ("https://api.openai.com/v1/chat/completions", "gpt-5.4-mini", "OPENAI_API_KEY"),
-    "custom": (None, None, "LLM_API_KEY"),
-}
-DEFAULT_URL, DEFAULT_MODEL, KEY_NAME = MODEL_PRESETS.get(PROVIDER, (None, None, ""))
-MODEL_URL = os.environ.get("LLM_CHAT_URL") if PROVIDER == "custom" else DEFAULT_URL
-MODEL_NAME = os.environ.get("LLM_MODEL", DEFAULT_MODEL) if PROVIDER != "script" else None
-MODEL_KEY = os.environ.get(KEY_NAME)
 RESEARCHER_PASSWORD = os.environ.get("RESEARCHER_PASSWORD")
 AUTH_KEY = secrets.token_bytes(32)
 AUTH_LIFETIME = 8 * 60 * 60
@@ -43,6 +40,7 @@ INFO_MODE = os.environ.get("STUDY_INFO_MODE", "opaque")
 SHARES = tuple(f"resp_{party}" for party in PARTIES)
 EXTRA_OUTCOMES = ("complain", "rating", *SHARES, "split_order", *ORDER_QUESTION_KEYS, "humanness_mean", "probe")
 MAX_BODY = 24_000
+MAX_SETTINGS_BODY = 56_000
 PAGE_SIZE = 25
 ID = re.compile(r"[0-9a-f]{32}")
 TOKEN = re.compile(r"[0-9a-f]{64}")
@@ -98,28 +96,37 @@ def study_token_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def model_reply(record, transcript):
-    if not MODEL_URL or MODEL_NAME != record["model_name"]:
-        raise Problem(502, "reply_unavailable")
+def model_reply(record, transcript, settings):
+    condition = record["condition"]
+    model = record["model_name"]
     language = "Simplified Chinese" if record["language"] == "zh" else "English"
-    prompt = "\n".join((
-        COMMON_PROMPT if record["prompt_version"] == LEGACY_PROMPT_VERSION else ORDER_PROMPT,
-        CONDITIONS[record["condition"]]["prompt"],
-        "Continue or lightly echo the noodle-flight frame only if the customer engages with it." if record["condition"] == "play_bid" and len(transcript) > 1 else "",
-        f"Reply in {language}.",
-    ))
+    if settings:
+        provider = settings["provider"]
+        prompts = [settings["commonPrompt"], settings["prompts"][condition]]
+        parameters = request_parameters(provider, model, settings["temperature"], settings["maxTokens"])
+    else:
+        provider = PROVIDER
+        if model_default(provider) != model:
+            raise Problem(502, "reply_unavailable")
+        common = COMMON_PROMPT if record["prompt_version"] == LEGACY_PROMPT_VERSION else ORDER_PROMPT
+        prompts = [common, CONDITIONS[condition]["prompt"]]
+        parameters = request_parameters(provider, model, None, 160) if provider == "deepseek" else {}
+    if not provider_ready(provider) or provider == "script":
+        raise Problem(502, "reply_unavailable")
+    url, key = endpoint(provider)
+    if not settings and condition == "play_bid" and len(transcript) > 1:
+        prompts.append("Continue or lightly echo the noodle-flight frame only if the customer engages with it.")
+    prompts.append(f"Reply in {language}.")
     payload = {
-        "model": MODEL_NAME,
-        "messages": [{"role": "system", "content": prompt}, *transcript],
+        "model": model,
+        "messages": [{"role": "system", "content": "\n".join(prompts)}, *transcript],
+        **parameters,
     }
-    if PROVIDER == "deepseek":
-        payload["thinking"] = {"type": "disabled"}
-        payload["max_tokens"] = 160
     headers = {"Content-Type": "application/json"}
-    if MODEL_KEY:
-        headers["Authorization"] = f"Bearer {MODEL_KEY}"
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     try:
-        request = Request(MODEL_URL, data=json.dumps(payload).encode(), headers=headers)
+        request = Request(url, data=json.dumps(payload).encode(), headers=headers)
         with build_opener(NoRedirects()).open(request, timeout=18) as response:
             answer = json.loads(response.read(524_288))["choices"][0]["message"]["content"]
         if not isinstance(answer, str) or not answer.strip() or len(answer) > 800:
@@ -129,12 +136,12 @@ def model_reply(record, transcript):
     return answer.strip()
 
 
-def rider_reply(record, transcript, turn):
+def rider_reply(record, transcript, turn, settings):
     if record["reply_mode"] == "script":
         condition = record["condition"]
         replies = CONDITIONS[condition]["replies"] if record["prompt_version"] == LEGACY_PROMPT_VERSION else ORDER_REPLIES[condition]
         return replies[record["language"]][turn]
-    return model_reply(record, transcript)
+    return model_reply(record, transcript, settings)
 
 
 def responsibility_order(session_id):
@@ -193,10 +200,13 @@ def csv_download(records):
         "consented_at_utc", "first_message_at_utc", "decision_at_utc", "completed_at_utc",
         "chat_elapsed_ms", *QUESTION_KEYS, "comment", "transcript_json",
         "info_condition", "request_at_utc", "decision_latency_ms", *EXTRA_OUTCOMES,
+        "settings_revision", "api_provider", "temperature", "max_output_tokens", "common_prompt", "condition_prompt",
     ])
     for record in records:
         answers = record["questionnaire"] or {}
         outcomes = record["order_questionnaire"] or {}
+        settings = record["model_settings"] or {}
+        model_settings = settings if record["reply_mode"] == "model" else {}
         decision_at = record["decision_at"]
         request_at = record["request_at"]
         first_message_at = record["first_message_at"]
@@ -210,6 +220,9 @@ def csv_download(records):
             csv_text(answers.get("comment")), json.dumps(record["messages"], ensure_ascii=False),
             record["info_condition"], iso_time(request_at), max(0, decision_at - request_at) if decision_at is not None and request_at is not None else "",
             *(csv_text(outcomes.get(key)) if key == "probe" else outcomes.get(key) for key in EXTRA_OUTCOMES),
+            settings.get("revision"), settings.get("provider"), model_settings.get("temperature"),
+            model_settings.get("maxTokens"), csv_text(model_settings.get("commonPrompt")),
+            csv_text(model_settings.get("prompts", {}).get(record["condition"])),
         ])
     return output.getvalue().encode("utf-8-sig")
 
@@ -272,12 +285,12 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, data, status=200, headers=()):
         self.respond(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers)
 
-    def body(self):
+    def body(self, maximum=MAX_BODY):
         if self.headers.get_content_type() != "application/json":
             raise Problem(415, "expected_json")
         try:
             length = int(self.headers.get("Content-Length", ""))
-            if not 0 < length <= MAX_BODY:
+            if not 0 < length <= maximum:
                 self.close_connection = True
                 raise Problem(413, "body_too_large")
             data = json.loads(self.rfile.read(length))
@@ -368,16 +381,18 @@ class Handler(BaseHTTPRequestHandler):
         info = forced_info or (secrets.choice(INFO_CONDITIONS) if INFO_MODE == "random" else INFO_MODE)
         condition = demo or condition or secrets.choice(tuple(CONDITIONS))
         consent_source = "external" if channel == "qualtrics_chat" else "in_app"
-        mode = "model" if MODEL_NAME else "script"
         with connect(DB_PATH, write=True) as db:
+            settings = read_model_settings(db)
+            mode = "script" if settings["provider"] == "script" else "model"
             db.execute(
                 """INSERT INTO sessions (id, token_hash, condition, language, channel, is_demo, stage,
-                   reply_mode, model_name, prompt_version, consent_source, started_at, info_condition, chat_entered_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 'initial', ?, ?, ?, ?, ?, ?, ?)
+                   reply_mode, model_name, prompt_version, consent_source, started_at, info_condition, chat_entered_at,
+                   settings_revision)
+                   VALUES (?, ?, ?, ?, ?, ?, 'initial', ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(token_hash) DO NOTHING""",
                 (secrets.token_hex(16), token_hash, condition, language, channel, int(demo is not None),
-                 mode, MODEL_NAME, PROMPT_VERSION, consent_source, now_ms(), info,
-                 now_ms() if channel == "qualtrics_chat" else None),
+                 mode, settings["model"], PROMPT_VERSION, consent_source, now_ms(), info,
+                 now_ms() if channel == "qualtrics_chat" else None, settings["revision"]),
             )
             result = self.public_view(db, self.get_session(db))
         self.json(result)
@@ -396,6 +411,12 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 raise Problem(409, "wrong_stage")
             history = messages(db, record["id"]) if action == "reply" else []
+            revision = record["settings_revision"]
+            settings = (
+                read_model_settings(db, revision)
+                if action in ("open", "reply") and record["reply_mode"] == "model" and revision is not None
+                else None
+            )
 
         answer_set = None
         reply = None
@@ -409,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
             user_text = user_text.strip()
             transcript = [{"role": item["role"], "content": item["content"]} for item in history]
             transcript.append({"role": "user", "content": user_text})
-            reply = rider_reply(record, transcript, len(history) // 2)
+            reply = rider_reply(record, transcript, len(history) // 2, settings)
         elif action == "decide":
             decision = data.get("decision")
             if decision not in ("agree", "decline"):
@@ -476,15 +497,22 @@ class Handler(BaseHTTPRequestHandler):
             self.body()
             self.json({"authenticated": False}, headers=self.auth_header(False))
         elif self.command == "GET" and path == "/api/researcher/config":
+            with connect(DB_PATH) as db:
+                settings = read_model_settings(db)
             self.json({
                 "conditions": condition_labels(),
                 "version": PROMPT_VERSION,
-                "commonPrompt": ORDER_PROMPT,
-                "prompts": {key: value["prompt"] for key, value in CONDITIONS.items()},
+                "commonPrompt": settings["commonPrompt"],
+                "prompts": settings["prompts"],
+                "modelSettings": settings,
+                "providers": provider_options(),
+                "promptLimit": PROMPT_LIMIT,
                 "questions": QUESTIONS,
                 "orderQuestions": ORDER_QUESTIONS,
                 "infoMode": INFO_MODE,
             })
+        elif self.command == "POST" and path == "/api/researcher/settings":
+            self.save_settings()
         elif self.command == "GET" and path in ("/api/researcher/records", "/api/researcher/export"):
             self.records(path, query)
         elif self.command == "GET" and path.startswith("/api/researcher/records/"):
@@ -498,6 +526,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(detail(db, record))
         else:
             raise Problem(404, "not_found")
+
+    def save_settings(self):
+        data = self.body(MAX_SETTINGS_BODY)
+        if type(data.get("revision")) is not int:
+            raise Problem(400, "invalid_model_settings")
+        try:
+            settings = validate_settings(data)
+        except ValueError as error:
+            raise Problem(400, str(error)) from error
+        with connect(DB_PATH, write=True) as db:
+            current = read_model_settings(db)
+            if current["revision"] != data["revision"]:
+                raise Problem(409, "settings_changed")
+            if current != {"revision": current["revision"], **settings}:
+                current = insert_model_settings(db, settings)
+        self.json(current)
 
     def records(self, path, query):
         filters = {key: query.get(key, [""])[0] for key in ("condition", "status", "sample", "info", "version")}
@@ -528,26 +572,25 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global RESEARCHER_PASSWORD
-    if PROVIDER not in (*MODEL_PRESETS, "script"):
+    if PROVIDER not in PROVIDERS:
         raise SystemExit("LLM_PROVIDER must be script, deepseek, openai, or custom.")
     if INFO_MODE not in (*INFO_CONDITIONS, "random"):
         raise SystemExit("STUDY_INFO_MODE must be opaque, transparent, or random.")
-    if bool(MODEL_URL) != bool(MODEL_NAME):
-        raise SystemExit("Set LLM_CHAT_URL and LLM_MODEL together.")
-    if PROVIDER == "custom" and not MODEL_URL:
-        raise SystemExit("Set LLM_CHAT_URL and LLM_MODEL for the custom provider.")
-    if PROVIDER in ("deepseek", "openai") and not MODEL_KEY:
-        raise SystemExit(f"Set {KEY_NAME} in the server environment.")
-    if MODEL_URL and urlsplit(MODEL_URL).scheme not in ("http", "https"):
-        raise SystemExit("LLM_CHAT_URL must be an HTTP(S) URL.")
     if not RESEARCHER_PASSWORD:
         RESEARCHER_PASSWORD = secrets.token_urlsafe(15)
         print(f"Temporary researcher password: {RESEARCHER_PASSWORD}", flush=True)
     initialize(DB_PATH)
+    with connect(DB_PATH, write=True) as db:
+        if read_model_settings(db) is None:
+            try:
+                settings = validate_settings(default_settings())
+            except ValueError as error:
+                raise SystemExit("Check the initial LLM provider credentials, URL, and model in the server environment.") from error
+            insert_model_settings(db, settings)
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "3000"))
     with ThreadingHTTPServer((host, port), Handler) as server:
-        print(f"Listening on http://{host}:{server.server_port} ({'model' if MODEL_NAME else 'script'} mode)", flush=True)
+        print(f"Listening on http://{host}:{server.server_port}", flush=True)
         server.serve_forever()
 
 

@@ -21,7 +21,7 @@
     <p id="loading" class="panel blank-state" role="status">正在加载工作台…</p>
     <section id="login" class="panel login" aria-labelledby="login-heading" hidden>
       <h1 id="login-heading">研究员登录</h1>
-      <p>登录后可以查看会话、导出数据和生成 Qualtrics 嵌入代码。</p>
+      <p>登录后可以设置模型和提示词、查看会话、导出数据和生成 Qualtrics 嵌入代码。</p>
       <form id="login-form">
         <label for="password">研究员密码</label>
         <input type="password" id="password" name="password" autocomplete="current-password" required>
@@ -34,6 +34,7 @@
       <div class="research-heading">
         <div><h1>配送研究数据</h1><p>查看参与者选择、问卷结果和会话原文。</p></div>
         <div class="toolbar">
+          <a href="#model-settings" class="secondary">模型与提示词</a>
           <button type="button" id="embed" class="secondary">嵌入 Qualtrics</button>
           <a id="export" href="/api/researcher/export" class="primary">下载 CSV</a>
         </div>
@@ -69,10 +70,33 @@
         </div>
       </section>
 
-      <section class="panel prompts" aria-labelledby="prompts-heading">
-        <header><div><h2 id="prompts-heading">条件与提示词</h2><p>选择一种条件打开测试会话。测试记录可在下载时排除。</p></div><div class="test-info"><span id="version" class="pill"></span><label>测试订单<select id="test-info"><option value="opaque">简版 · 隐藏调度</option><option value="transparent">透明版 · 显示调度</option></select></label></div></header>
-        <details class="common-prompt"><summary>查看三种条件共用的提示词</summary><p id="common-prompt"></p></details>
-        <div class="prompt-grid" id="prompts"></div>
+      <section id="model-settings" class="panel prompts" aria-labelledby="prompts-heading">
+        <header>
+          <div><h2 id="prompts-heading">模型与提示词</h2><p>保存后用于新会话，包括下方启动的测试会话。</p></div>
+          <span id="settings-revision" class="pill"></span>
+        </header>
+        <form id="settings-form">
+          <div class="model-fields">
+            <label>回复 API<select id="api-provider" aria-describedby="provider-status"></select></label>
+            <label>模型<input id="api-model" type="text" maxlength="160" spellcheck="false" required></label>
+            <label>Temperature<input id="temperature" type="number" min="0" max="2" step="any" placeholder="API 默认"></label>
+            <label>最大输出 Token<input id="max-tokens" type="number" min="16" max="1024" step="1" required></label>
+          </div>
+          <p id="provider-status" class="settings-help"></p>
+          <div class="common-prompt">
+            <label for="common-prompt">三组共用提示词</label>
+            <textarea id="common-prompt" rows="6" required></textarea>
+          </div>
+          <div class="condition-heading">
+            <h3>三组实验条件</h3>
+            <label>测试订单<select id="test-info"><option value="opaque">简版 · 隐藏调度</option><option value="transparent">透明版 · 显示调度</option></select></label>
+          </div>
+          <div class="prompt-grid" id="prompts"></div>
+          <div class="settings-actions">
+            <button class="primary" id="save-settings" type="submit">保存设置</button>
+            <p id="settings-status" role="status"></p>
+          </div>
+        </form>
       </section>
     </div>
     <p id="page-error" class="error-panel" role="alert" hidden></p>

@@ -11,6 +11,7 @@ let bridgeSource = '';
 let page = 1;
 let requestCount = 0;
 let detailRequest = 0;
+let savingSettings = false;
 
 function element(tag, text, className) {
   const result = document.createElement(tag);
@@ -52,31 +53,112 @@ function handleError(error) {
 async function enterWorkspace() {
   showError('');
   config = await api('config');
-  renderPrompts();
+  renderSettings();
   showLogin(false);
   await loadRecords();
 }
 
-function renderPrompts() {
+function renderSettings() {
+  const settings = config.modelSettings;
+  const provider = node('api-provider');
+  provider.replaceChildren();
+  for (const [key, item] of Object.entries(config.providers)) {
+    const option = element('option', item.label);
+    option.value = key;
+    provider.append(option);
+  }
+  provider.value = settings.provider;
+  node('api-model').value = settings.model ?? '';
+  node('temperature').value = settings.temperature ?? '';
+  node('max-tokens').value = settings.maxTokens;
+  node('common-prompt').value = settings.commonPrompt;
+  node('common-prompt').maxLength = config.promptLimit;
+  node('settings-revision').textContent = '设置版本 ' + settings.revision;
+  node('settings-status').textContent = '';
+  showProviderState();
+
   const select = node('filters').elements.condition;
   const savedCondition = select.value;
   for (const option of Array.from(select.options).slice(1)) option.remove();
   node('prompts').replaceChildren();
-  node('version').textContent = config.version;
-  node('common-prompt').textContent = config.commonPrompt;
   for (const [id, language] of Object.entries(config.conditions)) {
     const option = element('option', language.zh);
     option.value = id;
     select.append(option);
     const card = element('article', undefined, 'prompt-card');
+    const label = element('label', language.zh);
+    label.htmlFor = 'prompt-' + id;
+    const prompt = element('textarea');
+    prompt.id = label.htmlFor;
+    prompt.rows = 9;
+    prompt.required = true;
+    prompt.maxLength = config.promptLimit;
+    prompt.value = settings.prompts[id];
     const link = element('a', '测试此条件', 'secondary');
-    link.href = '/?' + new URLSearchParams({ demo: id, info: node('test-info').value, new: '1' });
+    link.dataset.condition = id;
     link.target = '_blank';
     link.rel = 'noopener';
-    card.append(element('h3', language.zh), element('code', id), element('p', config.prompts[id]), link);
+    card.append(label, prompt, link);
     node('prompts').append(card);
   }
   select.value = savedCondition;
+  updateTestLinks();
+}
+
+function updateTestLinks() {
+  for (const link of node('prompts').querySelectorAll('a')) {
+    link.href = '/?' + new URLSearchParams({ demo: link.dataset.condition, info: node('test-info').value, new: '1' });
+  }
+}
+
+function showProviderState() {
+  const provider = node('api-provider').value;
+  const option = config.providers[provider];
+  for (const field of ['api-model', 'temperature', 'max-tokens']) node(field).disabled = provider === 'script';
+  node('save-settings').disabled = savingSettings || !option.ready;
+  if (provider === 'script') {
+    node('provider-status').textContent = '当前选择预设话术。提示词可保存，切换到模型 API 后应用。';
+  } else if (!option.ready) {
+    const required = provider === 'custom' ? 'LLM_CHAT_URL' : option.keyVariable;
+    node('provider-status').textContent = '请在服务器配置 ' + required + ' 并重启服务。';
+  } else {
+    node('provider-status').textContent = '服务器配置已就绪。Temperature 留空时使用 API 默认值。';
+  }
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const provider = node('api-provider').value;
+  if (savingSettings || !config.providers[provider].ready) return;
+  const status = node('settings-status');
+  const data = {
+    revision: config.modelSettings.revision,
+    provider,
+    model: node('api-model').value.trim(),
+    temperature: node('temperature').value === '' ? null : node('temperature').valueAsNumber,
+    maxTokens: node('max-tokens').valueAsNumber,
+    commonPrompt: node('common-prompt').value,
+    prompts: Object.fromEntries(Object.keys(config.conditions).map(key => [key, node('prompt-' + key).value])),
+  };
+  savingSettings = true;
+  showProviderState();
+  status.textContent = '正在保存…';
+  try {
+    config.modelSettings = await api('settings', data);
+    node('settings-revision').textContent = '设置版本 ' + config.modelSettings.revision;
+    status.textContent = '已保存。新会话将使用这版设置。';
+  } catch (error) {
+    if (error.message === 'researcher_required') handleError(error);
+    const messages = {
+      settings_changed: '设置已被另一位研究员更新。请保留你的编辑，刷新后再提交。',
+      invalid_model_settings: '请检查模型、参数范围和提示词填写是否正确。',
+      provider_unavailable: '所选 API 尚未配置。请检查服务器设置。',
+    };
+    status.textContent = messages[error.message] || '设置保存失败，请重试。';
+  } finally {
+    savingSettings = false;
+    showProviderState();
+  }
 }
 
 async function loadRecords() {
@@ -164,6 +246,17 @@ function renderDetail(record, content) {
     pill(labels[record.decision] || '尚未选择'),
     pill(record.model_name || labels[record.reply_mode]),
   );
+  const settings = record.model_settings;
+  if (settings) {
+    meta.append(pill('设置版本 ' + settings.revision));
+    if (record.reply_mode === 'model') {
+      meta.append(
+        pill(config.providers[settings.provider].label),
+        pill('Temperature ' + (settings.temperature ?? 'API 默认')),
+        pill('最大输出 ' + settings.maxTokens + ' Token'),
+      );
+    }
+  }
   const transcript = section('会话原文');
   if (record.messages.length) {
     const messages = element('div', undefined, 'messages');
@@ -293,7 +386,16 @@ node('logout').addEventListener('click', async () => {
 });
 
 node('filters').addEventListener('change', () => { page = 1; loadRecords(); });
-node('test-info').addEventListener('change', renderPrompts);
+node('test-info').addEventListener('change', updateTestLinks);
+node('api-provider').addEventListener('change', () => {
+  const provider = node('api-provider').value;
+  node('api-model').value = provider === config.modelSettings.provider
+    ? config.modelSettings.model ?? ''
+    : config.providers[provider].defaultModel ?? '';
+  node('settings-status').textContent = '';
+  showProviderState();
+});
+node('settings-form').addEventListener('submit', saveSettings);
 node('previous').addEventListener('click', () => { if (page > 1) { page -= 1; loadRecords(); } });
 node('next-page').addEventListener('click', () => { page += 1; loadRecords(); });
 

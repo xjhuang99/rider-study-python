@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS order_questionnaires (
     answers_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS model_settings (
+    revision INTEGER PRIMARY KEY,
+    settings_json TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS sessions_recent ON sessions(started_at DESC, id DESC);
 """
 
@@ -63,6 +68,7 @@ SESSION_ADDITIONS = {
     "request_at": "INTEGER",
     "survey_opened_at": "INTEGER",
     "closing_message": "TEXT",
+    "settings_revision": "INTEGER REFERENCES model_settings(revision)",
 }
 
 
@@ -103,9 +109,24 @@ def messages(db, session_id):
     )]
 
 
+def read_model_settings(db, revision=None):
+    if revision is None:
+        row = db.execute("SELECT * FROM model_settings ORDER BY revision DESC LIMIT 1").fetchone()
+    else:
+        row = db.execute("SELECT * FROM model_settings WHERE revision = ?", (revision,)).fetchone()
+    return {"revision": row["revision"], **json.loads(row["settings_json"])} if row else None
+
+
+def insert_model_settings(db, settings):
+    result = db.execute("INSERT INTO model_settings (settings_json) VALUES (?)", (json.dumps(settings, ensure_ascii=False),))
+    return {"revision": result.lastrowid, **settings}
+
+
 def detail(db, record):
     result = dict(record)
     result.pop("token_hash", None)
+    revision = record["settings_revision"]
+    result["model_settings"] = read_model_settings(db, revision) if revision is not None else None
     result["messages"] = messages(db, record["id"])
     answers = db.execute(
         "SELECT * FROM questionnaires WHERE session_id = ?", (record["id"],)
@@ -162,7 +183,7 @@ def list_records(db, filters, limit=None, offset=0):
     query = """
         SELECT id, condition, language, channel, is_demo, stage, reply_mode, model_name,
                prompt_version, consent_source, decision, started_at, first_message_at,
-               decision_at, completed_at, info_condition, request_at, closing_message
+               decision_at, completed_at, info_condition, request_at, closing_message, settings_revision
         FROM sessions
     """ + where + " ORDER BY started_at DESC, id DESC"
     if limit is not None:
