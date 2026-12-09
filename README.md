@@ -34,6 +34,8 @@ python server.py
 
 在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天、问卷和回传字段，采用标准布局，由应用随机分组。问卷包括投诉、骑手评分、三方责任分配、原有的九个同意度条目和一题选填开放题。正式收集前，把你的同意书放在情景说明之前。
 
+九个同意度条目使用一张 Qualtrics 单选矩阵，并按 1–7 编码。使用题目导出标签时，`agreement_1` 至 `agreement_9` 依次对应 `human1`、`human2`、`human3`、`human4_r`、`mc_nonliteral`、`mc_role`、`tc_why_late`、`tc_how_dispatch` 和 `believed_human`。
+
 如果项目创建时拒绝 QSF，可在空白 Survey 使用下方的手动嵌入方式保留聊天和数据回传。
 
 如果已有 Qualtrics 项目，展开工作台中的「嵌入已有问卷」，使用以下步骤。

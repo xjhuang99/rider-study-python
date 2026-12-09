@@ -13,7 +13,11 @@ const languageCopy = {
     responsibilityHelp: 'Enter whole percentages that add up to 100%.',
     parties: ['Rider', 'Restaurant', 'Platform algorithm'],
     allocated: 'Allocated',
-    scale: 'How much do you agree with the following? (1 = Strongly disagree, 7 = Strongly agree)',
+    scale: 'How much do you agree with the following?',
+    scaleLabels: [
+      'Strongly disagree', 'Disagree', 'Somewhat disagree', 'Neither agree nor disagree',
+      'Somewhat agree', 'Agree', 'Strongly agree',
+    ],
     probe: 'What do you think the study was about? (optional)',
     next: 'Next',
   },
@@ -31,7 +35,11 @@ const languageCopy = {
     responsibilityHelp: '请填写整数百分比，三项合计为 100%。',
     parties: ['骑手', '商家', '平台算法'],
     allocated: '已分配',
-    scale: '你在多大程度上同意以下说法？（1 = 非常不同意，7 = 非常同意）',
+    scale: '你在多大程度上同意以下说法？',
+    scaleLabels: [
+      '非常不同意', '不同意', '有点不同意', '既不赞成也不反对',
+      '有点同意', '同意', '非常同意',
+    ],
     probe: '你认为这项研究想了解什么？（选填）',
     next: '下一步',
   },
@@ -87,6 +95,33 @@ function choiceQuestion(index, tag, question, labels, recode) {
     Validation: requiredAnswer,
     ...formChoices(labels),
     ...(recode ? { RecodeValues: recode } : {}),
+  });
+}
+
+function agreementMatrix(index, language, surveyItems) {
+  const copy = languageCopy[language];
+  const rows = formChoices(surveyItems.map(([, zh, en]) => language === 'zh' ? zh : en));
+  const { Choices: answers, ChoiceOrder: answerOrder, NextChoiceId: nextAnswerId } = formChoices(copy.scaleLabels);
+  return textQuestion(index, copy.scale, copy.scale, {
+    DataExportTag: 'agreement',
+    QuestionType: 'Matrix',
+    Selector: 'Likert',
+    SubSelector: 'SingleAnswer',
+    Configuration: {
+      QuestionDescriptionOption: 'UseText',
+      TextPosition: 'inline',
+      ChoiceColumnWidth: 25,
+      RepeatHeaders: 'none',
+      WhiteSpace: 'OFF',
+      MobileFirst: true,
+    },
+    Validation: requiredAnswer,
+    ...rows,
+    Answers: answers,
+    AnswerOrder: answerOrder,
+    NextAnswerId: nextAnswerId,
+    ChoiceDataExportTags: false,
+    RecodeValues: Object.fromEntries(answerOrder.map(id => [id, id])),
   });
 }
 
@@ -147,11 +182,8 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
       ...formChoices(copy.parties, { TextEntry: 'on', InputWidth: 110 }),
       QuestionJS: allocationValidation(copy.allocated),
     }),
-    textQuestion(7, copy.scale, '<p>' + copy.scale + '</p>'),
-    ...surveyItems.map(([tag, zh, en], index) => choiceQuestion(
-      index + 8, tag, language === 'zh' ? zh : en, ['1', '2', '3', '4', '5', '6', '7'],
-    )),
-    textQuestion(surveyItems.length + 8, copy.probe, copy.probe, {
+    agreementMatrix(7, language, surveyItems),
+    textQuestion(8, copy.probe, copy.probe, {
       DataExportTag: 'probe',
       QuestionType: 'TE',
       Selector: 'ML',
