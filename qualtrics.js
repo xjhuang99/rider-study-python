@@ -26,6 +26,7 @@
     chatUrl.searchParams.set('embed', '1');
     chatUrl.searchParams.set('lang', language);
     chatUrl.searchParams.set('parentOrigin', window.location.origin);
+    chatUrl.searchParams.set('transcript', '1');
     chatUrl.searchParams.set('instance', Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
     if (condition) chatUrl.searchParams.set('condition', condition);
 
@@ -73,6 +74,11 @@
       if (latency !== undefined) fields.rider_decision_latency_ms = String(latency);
       if ([1000, 2000, 3000, 5000].includes(result.replyDelayMs)) {
         fields.rider_reply_delay_ms = String(result.replyDelayMs);
+      }
+      if (Array.isArray(result.transcript) && result.transcript.length) {
+        const transcript = JSON.stringify(result.transcript);
+        // Qualtrics Embedded Data supports up to 20,000 bytes per value.
+        if (new TextEncoder().encode(transcript).length <= 20_000) fields.rider_transcript_json = transcript;
       }
       const engine = Qualtrics.SurveyEngine;
       const save = simpleLayout ? engine.setJSEmbeddedData : engine.setEmbeddedData;

@@ -190,7 +190,9 @@ function render() {
   conversation.scrollTop = conversation.scrollHeight;
 
   if (done && !completionSent && framed && embedded && parentOrigin && session.completion) {
-    window.parent.postMessage(session.completion, parentOrigin);
+    const result = { ...session.completion };
+    if (params.get('transcript') === '1' && session.transcript) result.transcript = session.transcript;
+    window.parent.postMessage(result, parentOrigin);
     completionSent = true;
   }
 }

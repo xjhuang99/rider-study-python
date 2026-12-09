@@ -122,19 +122,25 @@ def insert_model_settings(db, settings):
     return {"revision": result.lastrowid, **settings}
 
 
+def chat_transcript(record, turns):
+    transcript = list(turns)
+    if record["request_at"] is not None:
+        transcript.append({"role": "system", "event": "early_confirmation_requested", "created_at": record["request_at"]})
+    if record["closing_message"]:
+        closed_at = record["decision_at"]
+        if record["decision"] == "agree":
+            transcript.append({"role": "system", "event": "marked_delivered_early", "created_at": closed_at})
+        transcript.append({"role": "assistant", "content": record["closing_message"], "created_at": closed_at})
+        transcript.append({"role": "system", "event": "order_arrived", "created_at": closed_at})
+    return transcript
+
+
 def detail(db, record):
     result = dict(record)
     result.pop("token_hash", None)
     revision = record["settings_revision"]
     result["model_settings"] = read_model_settings(db, revision) if revision is not None else None
-    result["messages"] = messages(db, record["id"])
-    if result["request_at"] is not None:
-        result["messages"].append({"role": "system", "event": "early_confirmation_requested", "created_at": result["request_at"]})
-    if result["closing_message"]:
-        if result["decision"] == "agree":
-            result["messages"].append({"role": "system", "event": "marked_delivered_early", "created_at": result["decision_at"]})
-        result["messages"].append({"role": "assistant", "content": result["closing_message"], "created_at": result["decision_at"]})
-        result["messages"].append({"role": "system", "event": "order_arrived", "created_at": result["decision_at"]})
+    result["messages"] = chat_transcript(record, messages(db, record["id"]))
     return result
 
 

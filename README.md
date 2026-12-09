@@ -60,5 +60,8 @@ python server.py
 | `rider_elapsed_ms` | `chat_elapsed_ms` |
 | `rider_decision_latency_ms` | `decision_latency_ms` |
 | `rider_reply_delay_ms` | `reply_delay_ms` |
+| `rider_transcript_json` | `transcript_json` |
 
-Simple Layout 在工作台选择对应布局，再将生成的 `__js_` 字段名添加到 Survey Flow。分别导出 Qualtrics 问卷和研究员 CSV，以 `rider_session_id`（Simple Layout 为 `__js_rider_session_id`）和 `session_id` 合并。聊天原文保存在应用中。正式发布前，用目标 Qualtrics 问卷的 Preview 完成一次聊天和作答，并确认导出的会话 ID 一致。
+聊天原文包含消息和系统事件。每条记录的 `created_at` 是服务器记录的 Unix 毫秒时间戳。研究员在「会话记录 → 查看 → 会话原文」可查看带时间的消息。新版 QSF 在聊天结束时把同一份原文保存到答卷的 `rider_transcript_json`。已有问卷可更新聊天题的 JavaScript 并在聊天区块前添加该 Embedded Data 字段，随后发布更新。已收集的答卷仍可用会话 ID 匹配原文。
+
+Simple Layout 在工作台选择对应布局，再将生成的 `__js_` 字段名添加到 Survey Flow。分别导出 Qualtrics 问卷和研究员 CSV，以 `rider_session_id`（Simple Layout 为 `__js_rider_session_id`）和 `session_id` 合并。正式发布前，用目标 Qualtrics 问卷的 Preview 完成一次聊天和作答，并确认导出的会话 ID 和聊天原文一致。

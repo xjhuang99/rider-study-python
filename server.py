@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from database import (
-    ORDER_QUESTION_KEYS, QUESTION_KEYS, connect, detail, initialize, insert_model_settings, list_records,
+    ORDER_QUESTION_KEYS, QUESTION_KEYS, chat_transcript, connect, detail, initialize, insert_model_settings, list_records,
     messages, now_ms, read_model_settings,
 )
 from model_settings import (
@@ -358,6 +358,7 @@ class Handler(BaseHTTPRequestHandler):
                 responsibilityOrder=responsibility_order(record["id"]),
             )
         if record["channel"] != "web" and record["stage"] == "complete":
+            response["transcript"] = chat_transcript(record, response["messages"])
             response["completion"] = {
                 "type": "rider-chat:complete",
                 "version": 1,

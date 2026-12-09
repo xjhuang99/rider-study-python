@@ -9,6 +9,9 @@ const labels = {
   early_confirmation_requested: tr('骑手请求提前确认送达', "Rider requested early confirmation"), marked_delivered_early: tr('骑手提前标记已送达', "Rider marked the order delivered early"), order_arrived: tr('订单实际送达', "Order arrived"),
 };
 const formatter = new Intl.DateTimeFormat(tr('zh-CN', 'en'), { dateStyle: 'medium', timeStyle: 'short' });
+const messageTime = new Intl.DateTimeFormat(tr('zh-CN', 'en'), {
+  hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, timeZoneName: 'short',
+});
 let config = null;
 let bridgeSource = '';
 let page = 1;
@@ -288,7 +291,14 @@ function renderDetail(record, content) {
     const messages = element('div', undefined, 'messages');
     for (const message of record.messages) {
       const speaker = message.role === 'user' ? tr('参与者', "Participant") : message.role === 'assistant' ? tr('骑手', "Rider") : tr('系统', "System");
-      messages.append(element('div', speaker + '：' + (message.content || labels[message.event]), 'bubble ' + message.role));
+      const bubble = element('div', speaker + '：' + (message.content || labels[message.event]), 'bubble ' + message.role);
+      if (Number.isFinite(message.created_at)) {
+        const timestamp = element('time', messageTime.format(message.created_at), 'message-time');
+        timestamp.dateTime = new Date(message.created_at).toISOString();
+        timestamp.title = timestamp.dateTime;
+        bubble.append(timestamp);
+      }
+      messages.append(bubble);
     }
     transcript.append(messages);
   } else transcript.append(element('p', tr('尚未发出消息。', "No messages yet.")));
@@ -316,7 +326,7 @@ function escapeHtml(text) {
 const embeddedFields = [
   'rider_session_id', 'rider_condition', 'rider_language', 'rider_decision',
   'rider_reply_mode', 'rider_elapsed_ms', 'rider_decision_latency_ms',
-  'rider_reply_delay_ms',
+  'rider_reply_delay_ms', 'rider_transcript_json',
 ];
 
 function embedMarkup(url, language, layout, assigned) {
@@ -333,7 +343,7 @@ function downloadQsf(language) {
   const fileUrl = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = fileUrl;
-  link.download = 'delivery-chat-study-' + language + '-v9.qsf';
+  link.download = 'delivery-chat-study-' + language + '-v10.qsf';
   document.body.append(link);
   link.click();
   link.remove();
