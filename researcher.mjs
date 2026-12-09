@@ -18,6 +18,7 @@ let page = 1;
 let requestCount = 0;
 let detailRequest = 0;
 let savingSettings = false;
+let loadingSettings = false;
 
 function element(tag, text, className) {
   const result = document.createElement(tag);
@@ -59,6 +60,7 @@ function handleError(error) {
 async function enterWorkspace() {
   showError('');
   config = await api('config');
+  renderGroupChoices();
   renderSettings();
   showLogin(false);
   await loadRecords();
@@ -69,6 +71,19 @@ function providerLabel(provider, item) {
   if (provider === 'custom') return tr('自定义兼容 API', 'Custom compatible API');
   if (provider === 'qwen') return tr(item.label, 'Qwen / Alibaba Cloud');
   return item.label;
+}
+
+function renderGroupChoices() {
+  const filter = node('filters').elements.group;
+  const selected = filter.value;
+  const options = () => config.groups.map(({ groupId, revision }) => {
+    const option = element('option', revision + ' · ' + groupId.slice(0, 8));
+    option.value = groupId;
+    return option;
+  });
+  node('saved-group').replaceChildren(...options());
+  filter.replaceChildren(filter.options[0], ...options());
+  filter.value = selected;
 }
 
 function renderSettings() {
@@ -92,7 +107,12 @@ function renderSettings() {
   replyDelay.value = String(settings.replyDelayMs);
   node('common-prompt').value = settings.commonPrompt;
   node('common-prompt').maxLength = config.promptLimit;
+  node('saved-group').value = settings.groupId;
+  const groupUrl = new URL('/', location.origin);
+  groupUrl.search = new URLSearchParams({ lang: locale, group: settings.groupId });
+  node('group-link').value = groupUrl.href;
   node('settings-revision').textContent = tr('设置版本 ', "Settings revision ") + settings.revision;
+  node('settings-revision').title = settings.groupId;
   node('settings-status').textContent = '';
   showProviderState();
 
@@ -114,7 +134,7 @@ function renderSettings() {
     prompt.maxLength = config.promptLimit;
     prompt.value = settings.prompts[id];
     const link = element('a', tr('测试此条件', "Test this condition"), 'secondary');
-    link.href = '/?' + new URLSearchParams({ demo: id, lang: locale, new: '1' });
+    link.href = '/?' + new URLSearchParams({ demo: id, lang: locale, new: '1', group: settings.groupId });
     link.target = '_blank';
     link.rel = 'noopener';
     card.append(label, prompt, link);
@@ -127,7 +147,8 @@ function showProviderState() {
   const provider = node('api-provider').value;
   const option = config.providers[provider];
   node('api-model').disabled = provider === 'script';
-  node('save-settings').disabled = savingSettings || !option.ready;
+  node('save-settings').disabled = savingSettings || loadingSettings || !option.ready;
+  node('saved-group').disabled = savingSettings || loadingSettings;
   const qwenLink = node('qwen-key-link');
   qwenLink.hidden = provider !== 'qwen';
   if (provider === 'qwen') {
@@ -158,10 +179,9 @@ function showProviderState() {
 async function saveSettings(event) {
   event.preventDefault();
   const provider = node('api-provider').value;
-  if (savingSettings || !config.providers[provider].ready) return;
+  if (savingSettings || loadingSettings || !config.providers[provider].ready) return;
   const status = node('settings-status');
   const data = {
-    revision: config.modelSettings.revision,
     provider,
     model: node('api-model').value.trim(),
     maxTokens: node('max-tokens').valueAsNumber,
@@ -173,19 +193,37 @@ async function saveSettings(event) {
   showProviderState();
   status.textContent = tr('正在保存…', "Saving…");
   try {
-    config.modelSettings = await api('settings', data);
-    node('settings-revision').textContent = tr('设置版本 ', "Settings revision ") + config.modelSettings.revision;
-    status.textContent = tr('已保存。新会话将使用这版设置。', "Saved. New sessions will use these settings.");
+    const saved = await api('settings', data);
+    config.modelSettings = saved;
+    config.groups.unshift({ groupId: saved.groupId, revision: saved.revision });
+    renderGroupChoices();
+    renderSettings();
+    status.textContent = tr('已创建新组 ', "Created group ") + saved.groupId;
   } catch (error) {
     if (error.message === 'researcher_required') handleError(error);
     const messages = {
-      settings_changed: tr('设置已被另一位研究员更新。请保留你的编辑，刷新后再提交。', "Another researcher updated these settings. Keep a copy of your edits, refresh, and try again."),
       invalid_model_settings: tr('请检查模型、参数范围和提示词填写是否正确。', "Check the model, parameter ranges, and prompts."),
       provider_unavailable: tr('所选 API 尚未配置。请检查服务器设置。', "The selected API needs to be configured on the server."),
     };
     status.textContent = messages[error.message] || tr('设置保存失败，请重试。', "Could not save settings. Try again.");
   } finally {
     savingSettings = false;
+    showProviderState();
+  }
+}
+
+async function selectGroup() {
+  const select = node('saved-group');
+  loadingSettings = true;
+  showProviderState();
+  try {
+    config.modelSettings = await api('settings?' + new URLSearchParams({ group: select.value }));
+    renderSettings();
+  } catch (error) {
+    select.value = config.modelSettings.groupId;
+    handleError(error);
+  } finally {
+    loadingSettings = false;
     showProviderState();
   }
 }
@@ -223,10 +261,12 @@ function renderRows(rows) {
     const row = element('tr');
     for (const text of [
       record.id.slice(0, 10),
+      record.group_id?.slice(0, 8) || '—',
       config.conditions[record.condition][locale],
       record.is_demo ? tr('研究员测试', "Researcher test") : tr('参与者', "Participant"),
       labels[record.decision] || '—',
     ]) row.append(element('td', text));
+    if (record.group_id) row.cells[1].title = record.group_id;
     const status = element('td');
     status.append(pill(labels[record.stage], record.stage === 'complete'));
     const action = element('td');
@@ -275,7 +315,7 @@ function renderDetail(record, content) {
   );
   const settings = record.model_settings;
   if (settings) {
-    meta.append(pill(tr('设置版本 ', "Settings revision ") + settings.revision));
+    meta.append(pill('Group ID ' + settings.groupId));
     if (settings.replyDelayMs !== undefined) {
       meta.append(pill(tr('回复延迟 ', 'Reply delay ') + settings.replyDelayMs / 1000 + tr(' 秒', ' s')));
     }
@@ -326,13 +366,13 @@ function escapeHtml(text) {
 const embeddedFields = [
   'rider_session_id', 'rider_condition', 'rider_language', 'rider_decision',
   'rider_reply_mode', 'rider_elapsed_ms', 'rider_decision_latency_ms',
-  'rider_reply_delay_ms', 'rider_transcript_json',
+  'rider_reply_delay_ms', 'rider_transcript_json', 'rider_group_id',
 ];
 
 function embedMarkup(url, language, layout, assigned) {
   const condition = assigned ? ' data-condition="${e://Field/rider_condition}"' : '';
   return '<div data-rider-chat data-site="' + escapeHtml(url.href) + '" data-language="' + language
-    + '" data-layout="' + layout + '"' + condition + '></div>';
+    + '" data-layout="' + layout + '" data-group="' + config.modelSettings.groupId + '"' + condition + '></div>';
 }
 
 function downloadQsf(language) {
@@ -343,7 +383,7 @@ function downloadQsf(language) {
   const fileUrl = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = fileUrl;
-  link.download = 'delivery-chat-study-' + language + '-v10.qsf';
+  link.download = 'delivery-chat-study-' + language + '-' + config.modelSettings.groupId + '.qsf';
   document.body.append(link);
   link.click();
   link.remove();
@@ -355,6 +395,7 @@ function refreshEmbed() {
   const language = node('embed-language').value;
   const layout = node('embed-layout').value;
   const assigned = node('embed-condition').value === 'qualtrics';
+  node('embed-group').textContent = 'Group ID ' + config.modelSettings.groupId;
   node('copy-status').textContent = '';
   node('copy-mount').disabled = !url;
   node('copy-bridge').disabled = !bridgeSource || !url;
@@ -370,7 +411,7 @@ function refreshEmbed() {
     return;
   }
   const preview = new URL('/', location.origin);
-  preview.search = new URLSearchParams({ embed: '1', lang: language, callback: '0', demo: 'algorithm', new: '1' });
+  preview.search = new URLSearchParams({ embed: '1', lang: language, callback: '0', demo: 'algorithm', new: '1', group: config.modelSettings.groupId });
   node('preview-frame').href = preview.href;
   node('mount-code').value = embedMarkup(url, language, layout, assigned);
   node('bridge-code').value = bridgeSource;
@@ -378,14 +419,18 @@ function refreshEmbed() {
 
 async function copyField(field) {
   const source = node(field);
+  const groupLink = field === 'group-link';
+  const status = node(groupLink ? 'settings-status' : 'copy-status');
   try {
     await navigator.clipboard.writeText(source.value);
-    node('copy-status').textContent = tr('已复制，可粘贴到 Qualtrics。', "Copied. Paste the code into Qualtrics.");
+    status.textContent = groupLink
+      ? tr('已复制参与者链接。', "Participant link copied.")
+      : tr('已复制，可粘贴到 Qualtrics。', "Copied. Paste the code into Qualtrics.");
   } catch {
-    node('bridge-details').open = true;
+    if (!groupLink) node('bridge-details').open = true;
     source.focus();
     source.select();
-    node('copy-status').textContent = tr('代码已选中，请使用复制快捷键。', "The code is selected. Use your copy shortcut.");
+    status.textContent = tr('内容已选中，请使用复制快捷键。', "The field is selected. Use your copy shortcut.");
   }
 }
 
@@ -425,6 +470,8 @@ node('api-provider').addEventListener('change', () => {
   showProviderState();
 });
 node('settings-form').addEventListener('submit', saveSettings);
+node('saved-group').addEventListener('change', selectGroup);
+node('copy-group-link').addEventListener('click', () => copyField('group-link'));
 node('previous').addEventListener('click', () => { if (page > 1) { page -= 1; loadRecords(); } });
 node('next-page').addEventListener('click', () => { page += 1; loadRecords(); });
 

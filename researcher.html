@@ -51,13 +51,14 @@
           <form id="filters" class="filters">
             <label>样本<select name="sample"><option value="">全部</option><option value="live">参与者</option><option value="demo">研究员测试</option></select></label>
             <label>实验条件<select name="condition"><option value="">全部条件</option></select></label>
+            <label>Group ID<select name="group"><option value="">全部设置组</option></select></label>
             <label>流程<select name="version"><option value="">全部</option><option value="draft-3">迟到订单</option><option value="draft-2">旧版（等餐）</option><option value="draft-1">旧版（初版）</option></select></label>
             <label>状态<select name="status"><option value="">全部状态</option><option value="complete">已完成</option><option value="active">进行中</option></select></label>
           </form>
         </div>
         <div class="table-wrap" tabindex="0" aria-label="会话记录表">
           <table>
-            <thead><tr><th scope="col">会话</th><th scope="col">实验条件</th><th scope="col">样本</th><th scope="col">结果</th><th scope="col">状态</th><th scope="col">开始时间</th><th scope="col"><span class="sr-only">详情</span></th></tr></thead>
+            <thead><tr><th scope="col">会话</th><th scope="col">Group ID</th><th scope="col">实验条件</th><th scope="col">样本</th><th scope="col">结果</th><th scope="col">状态</th><th scope="col">开始时间</th><th scope="col"><span class="sr-only">详情</span></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -69,10 +70,15 @@
 
       <section id="model-settings" class="panel prompts" aria-labelledby="prompts-heading">
         <header>
-          <div><h2 id="prompts-heading">模型与提示词</h2><p>保存后用于新会话，包括下方启动的测试会话。</p></div>
+          <div><h2 id="prompts-heading">模型与提示词</h2><p>每次保存创建一个新组。测试链接和 Qualtrics 模板使用当前选中的组。</p></div>
           <span id="settings-revision" class="pill"></span>
         </header>
         <form id="settings-form">
+          <div class="group-fields">
+            <label>已保存的组<select id="saved-group"></select></label>
+            <label>本组预览链接<input id="group-link" type="url" readonly spellcheck="false"></label>
+            <button class="secondary" id="copy-group-link" type="button">复制链接</button>
+          </div>
           <div class="model-fields">
             <label>回复 API<select id="api-provider" aria-describedby="provider-status"></select></label>
             <label>模型<input id="api-model" type="text" maxlength="160" spellcheck="false" required></label>
@@ -90,7 +96,7 @@
           <h3 class="condition-heading">三组实验条件</h3>
           <div class="prompt-grid" id="prompts"></div>
           <div class="settings-actions">
-            <button class="primary" id="save-settings" type="submit">保存设置</button>
+            <button class="primary" id="save-settings" type="submit">保存为新组</button>
             <p id="settings-status" role="status"></p>
           </div>
         </form>
@@ -109,6 +115,7 @@
     <div class="dialog-body embed-config">
       <p id="preview-notice" class="embed-notice" hidden>当前为个人预览地址。正式嵌入时请换成参与者可访问的 HTTPS 地址。</p>
       <label>参与者页面地址<input id="embed-url" type="url" placeholder="https://study.example.edu/" required></label>
+      <p class="support-text" id="embed-group"></p>
       <div class="embed-action">
         <button type="button" class="primary" data-qsf="zh" disabled>下载中文 QSF</button>
         <button type="button" class="primary" data-qsf="en" disabled>下载英文 QSF</button>

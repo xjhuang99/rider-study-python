@@ -33,6 +33,9 @@ summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 .model-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 #settings-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 #settings-form input, #settings-form select, #settings-form textarea { width: 100%; min-width: 0; }
+.group-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.group-fields label { min-width: min(100%, 175px); flex: 1; }
+.group-fields label:last-of-type { flex: 2; }
 .model-fields input[type="number"] {
   min-height: 42px;
   padding: 8px 11px;

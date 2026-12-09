@@ -49,9 +49,12 @@ const framed = window.parent !== window;
 const parentOrigin = readOrigin(params.get('parentOrigin'));
 const demo = params.get('demo');
 const condition = embedded ? params.get('condition') : null;
+const groupId = params.get('group');
 const allowed = ['algorithm', 'human_no_play', 'play_bid'];
 const channel = embedded ? 'qualtrics_chat' : 'web';
-const key = ['rider-order', channel, demo, condition, params.get('instance'), parentOrigin].join(':');
+const sessionScope = ['rider-order', channel, demo, condition, params.get('instance'), parentOrigin];
+if (groupId !== null) sessionScope.push(groupId);
+const storageKey = sessionScope.join(':');
 const get = id => document.getElementById(id);
 const labels = () => copy[language];
 
@@ -70,7 +73,7 @@ let previousTranscript = '';
 
 if (params.get('new') === '1') {
   token = null;
-  try { sessionStorage.removeItem(key); } catch { /* Storage can be isolated in embeds. */ }
+  try { sessionStorage.removeItem(storageKey); } catch { /* Storage can be isolated in embeds. */ }
   const url = new URL(location.href);
   url.searchParams.delete('new');
   history.replaceState(null, '', url);
@@ -91,11 +94,11 @@ function readOrigin(value) {
 }
 
 function readToken() {
-  try { return sessionStorage.getItem(key); } catch { return null; }
+  try { return sessionStorage.getItem(storageKey); } catch { return null; }
 }
 
 function saveToken() {
-  try { sessionStorage.setItem(key, token); } catch { /* Storage can be isolated in embeds. */ }
+  try { sessionStorage.setItem(storageKey, token); } catch { /* Storage can be isolated in embeds. */ }
 }
 
 async function api(path, data) {
@@ -199,6 +202,7 @@ function render() {
 
 async function initialize() {
   if ((framed && embedded && !parentOrigin && params.get('callback') !== '0') ||
+      (groupId !== null && !/^[a-f0-9]{32}$/.test(groupId)) ||
       [demo, condition].some(value => value !== null && !allowed.includes(value))) {
     error = 'invalidLink';
     render();
@@ -237,7 +241,9 @@ async function run(request, onSuccess, message = '') {
   try {
     session = await request();
   } catch (failure) {
-    error = failure.message === 'researcher_required' ? 'signIn' : 'failed';
+    if (failure.message === 'researcher_required') error = 'signIn';
+    else if (['group_not_found', 'invalid_group'].includes(failure.message)) error = 'invalidLink';
+    else error = 'failed';
     if (error === 'failed') retry = () => run(request, onSuccess, message);
   } finally {
     busy = false;
@@ -264,7 +270,7 @@ get('enter-chat').addEventListener('click', () => {
   if (session) return showChat();
   token ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
   saveToken();
-  run(() => api('start', { language, channel, condition, demoCondition: demo }), showChat);
+  run(() => api('start', { language, channel, condition, demoCondition: demo, groupId }), showChat);
 });
 for (const id of ['back-order', 'view-order']) get(id).addEventListener('click', () => {
   showingOrder = true;

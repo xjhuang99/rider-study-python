@@ -21,7 +21,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from database import (
     ORDER_QUESTION_KEYS, QUESTION_KEYS, chat_messages, chat_transcript, connect, detail, initialize,
-    insert_model_settings, list_records, messages, now_ms, read_model_settings,
+    insert_model_settings, list_groups, list_records, messages, now_ms, read_group_settings, read_model_settings,
 )
 from model_settings import (
     DEFAULT_REPLY_DELAY_MS, PROMPT_LIMIT, PROVIDER, PROVIDERS, REPLY_DELAYS_MS, default_settings, endpoint,
@@ -234,7 +234,7 @@ def csv_download(records):
         "started_at_utc", "first_message_at_utc", "decision_at_utc", "completed_at_utc",
         "chat_elapsed_ms", "request_at_utc", "decision_latency_ms", "transcript_json",
         "settings_revision", "api_provider", "temperature", "max_output_tokens", "common_prompt", "condition_prompt",
-        "reply_delay_ms",
+        "reply_delay_ms", "group_id",
     ])
     for record in records:
         settings = record["model_settings"] or {}
@@ -253,7 +253,7 @@ def csv_download(records):
             settings.get("revision"), settings.get("provider"), model_settings.get("temperature"),
             model_settings.get("maxTokens"), csv_text(model_settings.get("commonPrompt")),
             csv_text(model_settings.get("prompts", {}).get(record["condition"])),
-            settings.get("replyDelayMs"),
+            settings.get("replyDelayMs"), settings.get("groupId"),
         ])
     return output.getvalue().encode("utf-8-sig")
 
@@ -399,7 +399,10 @@ class Handler(BaseHTTPRequestHandler):
                 response["completion"]["decisionLatencyMs"] = max(0, record["decision_at"] - record["request_at"])
             revision = record["settings_revision"]
             if revision is not None:
-                delay = read_model_settings(db, revision).get("replyDelayMs")
+                settings = read_model_settings(db, revision)
+                if settings["groupId"] is not None:
+                    response["completion"]["groupId"] = settings["groupId"]
+                delay = settings.get("replyDelayMs")
                 if delay is not None:
                     response["completion"]["replyDelayMs"] = delay
         return response
@@ -409,8 +412,11 @@ class Handler(BaseHTTPRequestHandler):
         token_hash = study_token_hash(self.headers.get("X-Study-Token"))
         language = data.get("language")
         channel = data.get("channel")
+        group_id = data.get("groupId")
         if language not in ("zh", "en") or channel not in CHANNELS:
             raise Problem(400, "invalid_study_settings")
+        if group_id is not None and (not isinstance(group_id, str) or not ID.fullmatch(group_id)):
+            raise Problem(400, "invalid_group")
         demo = data.get("demoCondition")
         condition = data.get("condition") if channel != "web" else None
         if demo is not None and not self.signed_in():
@@ -422,7 +428,9 @@ class Handler(BaseHTTPRequestHandler):
         channel = "web" if channel == "web" else "qualtrics_chat"
         is_demo = demo is not None or channel == "web"
         with connect(DB_PATH, write=True) as db:
-            settings = read_model_settings(db)
+            settings = read_group_settings(db, group_id)
+            if settings is None:
+                raise Problem(404, "group_not_found")
             mode = "script" if settings["provider"] == "script" else "model"
             db.execute(
                 """INSERT INTO sessions (id, token_hash, condition, language, channel, is_demo, stage,
@@ -434,7 +442,10 @@ class Handler(BaseHTTPRequestHandler):
                  mode, settings["model"], PROMPT_VERSION, "external", now_ms(), "opaque",
                  now_ms(), settings["revision"], request_message),
             )
-            result = self.public_view(db, self.get_session(db))
+            record = self.get_session(db)
+            if group_id is not None and record["settings_revision"] != settings["revision"]:
+                raise Problem(409, "invalid_group")
+            result = self.public_view(db, record)
         self.json(result)
 
     def action(self):
@@ -544,17 +555,28 @@ class Handler(BaseHTTPRequestHandler):
         elif self.command == "GET" and path == "/api/researcher/config":
             with connect(DB_PATH) as db:
                 settings = read_model_settings(db)
+                groups = list_groups(db)
             self.json({
                 "conditions": condition_labels(),
                 "version": PROMPT_VERSION,
                 "commonPrompt": settings["commonPrompt"],
                 "prompts": settings["prompts"],
                 "modelSettings": settings,
+                "groups": groups,
                 "providers": provider_options(),
                 "promptLimit": PROMPT_LIMIT,
                 "replyDelaysMs": REPLY_DELAYS_MS,
                 "surveyItems": QUALTRICS_AGREEMENT_ITEMS,
             })
+        elif self.command == "GET" and path == "/api/researcher/settings":
+            group_id = query.get("group", [""])[0]
+            if not ID.fullmatch(group_id):
+                raise Problem(400, "invalid_group")
+            with connect(DB_PATH) as db:
+                settings = read_group_settings(db, group_id)
+            if settings is None:
+                raise Problem(404, "group_not_found")
+            self.json(settings)
         elif self.command == "POST" and path == "/api/researcher/settings":
             self.save_settings()
         elif self.command == "GET" and path in ("/api/researcher/records", "/api/researcher/export"):
@@ -573,27 +595,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def save_settings(self):
         data = self.body(MAX_SETTINGS_BODY)
-        if type(data.get("revision")) is not int:
-            raise Problem(400, "invalid_model_settings")
         try:
             settings = validate_settings(data)
         except ValueError as error:
             raise Problem(400, str(error)) from error
         with connect(DB_PATH, write=True) as db:
-            current = read_model_settings(db)
-            if current["revision"] != data["revision"]:
-                raise Problem(409, "settings_changed")
-            if current != {"revision": current["revision"], **settings}:
-                current = insert_model_settings(db, settings)
-        self.json(current)
+            saved = insert_model_settings(db, settings)
+        self.json(saved)
 
     def records(self, path, query):
-        filters = {key: query.get(key, [""])[0] for key in ("condition", "status", "sample", "info", "version")}
+        filters = {key: query.get(key, [""])[0] for key in ("condition", "status", "sample", "info", "version", "group")}
         if filters["condition"] and filters["condition"] not in CONDITIONS:
             raise Problem(400, "invalid_condition")
         if filters["info"] and filters["info"] not in INFO_CONDITIONS:
             raise Problem(400, "invalid_filter")
         if len(filters["version"]) > 100:
+            raise Problem(400, "invalid_filter")
+        if filters["group"] and not ID.fullmatch(filters["group"]):
             raise Problem(400, "invalid_filter")
         if filters["status"] not in ("", "complete", "active") or filters["sample"] not in ("", "live", "demo"):
             raise Problem(400, "invalid_filter")
@@ -629,17 +647,20 @@ def main():
                 settings = validate_settings(default_settings())
             except ValueError as error:
                 raise SystemExit("Check the initial LLM provider credentials, URL, and model in the server environment.") from error
-            insert_model_settings(db, settings)
+            current = insert_model_settings(db, settings)
         else:
-            settings = {key: value for key, value in current.items() if key != "revision"}
+            previous = {key: value for key, value in current.items() if key not in ("revision", "groupId")}
+            settings = previous.copy()
             settings.setdefault("replyDelayMs", DEFAULT_REPLY_DELAY_MS)
             if (
                 current["commonPrompt"] == ORDER_PROMPT
                 or " ".join(current["commonPrompt"].split()) in (PREVIOUS_LATE_ORDER_PROMPT, LATE_ORDER_PROMPT)
             ):
                 settings["commonPrompt"] = LATE_ORDER_PROMPT
-            if current != {"revision": current["revision"], **settings}:
-                insert_model_settings(db, settings)
+            if settings != previous:
+                current = insert_model_settings(db, settings)
+        if read_group_settings(db) is None:
+            db.execute("UPDATE model_settings SET is_default = 1 WHERE revision = ?", (current["revision"],))
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "3000"))
     with ThreadingHTTPServer((host, port), Handler) as server:

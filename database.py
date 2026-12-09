@@ -1,6 +1,7 @@
 """SQLite persistence for sessions, chat turns and questionnaire responses."""
 
 import json
+import secrets
 import sqlite3
 import time
 from contextlib import closing, contextmanager
@@ -54,7 +55,9 @@ CREATE TABLE IF NOT EXISTS order_questionnaires (
 
 CREATE TABLE IF NOT EXISTS model_settings (
     revision INTEGER PRIMARY KEY,
-    settings_json TEXT NOT NULL
+    settings_json TEXT NOT NULL,
+    group_id TEXT,
+    is_default INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS sessions_recent ON sessions(started_at DESC, id DESC);
@@ -96,10 +99,19 @@ def initialize(path):
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript(SCHEMA)
         with db:
+            db.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in db.execute("PRAGMA table_info(sessions)")}
             for column, definition in SESSION_ADDITIONS.items():
                 if column not in columns:
                     db.execute(f"ALTER TABLE sessions ADD COLUMN {column} {definition}")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(model_settings)")}
+            if "group_id" not in columns:
+                db.execute("ALTER TABLE model_settings ADD COLUMN group_id TEXT")
+            if "is_default" not in columns:
+                db.execute("ALTER TABLE model_settings ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+            db.execute("UPDATE model_settings SET group_id = lower(hex(randomblob(16))) WHERE group_id IS NULL")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS model_settings_group ON model_settings(group_id)")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS model_settings_default ON model_settings(is_default) WHERE is_default = 1")
     path.chmod(0o600)
 
 
@@ -121,17 +133,37 @@ def chat_messages(db, record):
     return turns
 
 
+def model_settings_row(row):
+    if row is None:
+        return None
+    return {**json.loads(row["settings_json"]), "revision": row["revision"], "groupId": row["group_id"]}
+
+
 def read_model_settings(db, revision=None):
     if revision is None:
         row = db.execute("SELECT * FROM model_settings ORDER BY revision DESC LIMIT 1").fetchone()
     else:
         row = db.execute("SELECT * FROM model_settings WHERE revision = ?", (revision,)).fetchone()
-    return {"revision": row["revision"], **json.loads(row["settings_json"])} if row else None
+    return model_settings_row(row)
+
+
+def read_group_settings(db, group_id=None):
+    if group_id is None:
+        row = db.execute("SELECT * FROM model_settings WHERE is_default = 1").fetchone()
+    else:
+        row = db.execute("SELECT * FROM model_settings WHERE group_id = ?", (group_id,)).fetchone()
+    return model_settings_row(row)
+
+
+def list_groups(db):
+    return [dict(row) for row in db.execute("SELECT revision, group_id AS groupId FROM model_settings ORDER BY revision DESC")]
 
 
 def insert_model_settings(db, settings):
-    result = db.execute("INSERT INTO model_settings (settings_json) VALUES (?)", (json.dumps(settings, ensure_ascii=False),))
-    return {"revision": result.lastrowid, **settings}
+    group_id = secrets.token_hex(16)
+    result = db.execute("INSERT INTO model_settings (settings_json, group_id) VALUES (?, ?)",
+                        (json.dumps(settings, ensure_ascii=False), group_id))
+    return {**settings, "revision": result.lastrowid, "groupId": group_id}
 
 
 def chat_transcript(record, turns):
@@ -152,6 +184,7 @@ def detail(db, record):
     result.pop("token_hash", None)
     revision = record["settings_revision"]
     result["model_settings"] = read_model_settings(db, revision) if revision is not None else None
+    result["group_id"] = (result["model_settings"] or {}).get("groupId")
     result["messages"] = chat_transcript(record, chat_messages(db, record))
     return result
 
@@ -168,6 +201,9 @@ def list_records(db, filters, limit=None, offset=0):
     if filters.get("version"):
         terms.append("prompt_version = ?")
         values.append(filters["version"])
+    if filters.get("group"):
+        terms.append("settings_revision = (SELECT revision FROM model_settings WHERE group_id = ?)")
+        values.append(filters["group"])
     if filters.get("status") == "complete":
         terms.append("stage = 'complete'")
     elif filters.get("status") == "active":
@@ -192,7 +228,8 @@ def list_records(db, filters, limit=None, offset=0):
         SELECT id, condition, language, channel, is_demo, stage, reply_mode, model_name,
                prompt_version, consent_source, decision, started_at, first_message_at,
                decision_at, completed_at, info_condition, request_at, request_message,
-               closing_message, settings_revision
+               closing_message, settings_revision,
+               (SELECT group_id FROM model_settings WHERE revision = sessions.settings_revision) AS group_id
         FROM sessions
     """ + where + " ORDER BY started_at DESC, id DESC"
     if limit is not None:

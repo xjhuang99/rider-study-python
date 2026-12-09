@@ -22,7 +22,9 @@ python server.py
 
 三组的新会话都在第二条配送回复后，用各自的语气询问能否先点「已送达」。这条固定消息显示在「拒绝／同意」卡片上方，并与卡片共用同一条服务器时间戳。
 
-默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，Qwen 使用 `DASHSCOPE_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
+默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，Qwen 使用 `DASHSCOPE_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
+
+每次点击「保存为新组」，系统生成独立的 Group ID，并保存三种条件的提示词和模型参数。工作台可切换到旧组查看当时的设置，或把编辑另存成新组。预览链接、条件测试、Qualtrics 模板都绑定当前选中的 Group ID。会话记录和 CSV 可按 Group ID 筛选。升级前创建的入口沿用升级时的默认配置，已开始的会话沿用原来的设置。
 
 「最大输出 Token」默认 160，可设置 16–1024。该上限适用于模型 API 的每次回复。
 
@@ -65,6 +67,7 @@ Qwen 按问卷版本使用英文或简体中文。服务器检查回复中的文
 | `rider_decision_latency_ms` | `decision_latency_ms` |
 | `rider_reply_delay_ms` | `reply_delay_ms` |
 | `rider_transcript_json` | `transcript_json` |
+| `rider_group_id` | `group_id` |
 
 聊天原文包含消息和系统事件。每条记录的 `created_at` 是服务器记录的 Unix 毫秒时间戳。研究员在「会话记录 → 查看 → 会话原文」可查看带时间的消息。新版 QSF 在聊天结束时把同一份原文保存到答卷的 `rider_transcript_json`。已有问卷可更新聊天题的 JavaScript 并在聊天区块前添加该 Embedded Data 字段，随后发布更新。已收集的答卷仍可用会话 ID 匹配原文。
 
