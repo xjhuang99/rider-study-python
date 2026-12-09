@@ -588,7 +588,10 @@ def main():
             except ValueError as error:
                 raise SystemExit("Check the initial LLM provider credentials, URL, and model in the server environment.") from error
             insert_model_settings(db, settings)
-        elif current["commonPrompt"] == ORDER_PROMPT:
+        elif current["commonPrompt"] != LATE_ORDER_PROMPT and (
+            current["commonPrompt"] == ORDER_PROMPT
+            or " ".join(current["commonPrompt"].split()) == LATE_ORDER_PROMPT
+        ):
             settings = {key: value for key, value in current.items() if key != "revision"}
             settings["commonPrompt"] = LATE_ORDER_PROMPT
             insert_model_settings(db, settings)

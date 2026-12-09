@@ -78,7 +78,6 @@ function renderSettings() {
   }
   provider.value = settings.provider;
   node('api-model').value = settings.model ?? '';
-  node('temperature').value = settings.temperature ?? '';
   node('max-tokens').value = settings.maxTokens;
   node('common-prompt').value = settings.commonPrompt;
   node('common-prompt').maxLength = config.promptLimit;
@@ -116,15 +115,18 @@ function renderSettings() {
 function showProviderState() {
   const provider = node('api-provider').value;
   const option = config.providers[provider];
-  for (const field of ['api-model', 'temperature', 'max-tokens']) node(field).disabled = provider === 'script';
+  node('api-model').disabled = provider === 'script';
   node('save-settings').disabled = savingSettings || !option.ready;
   if (provider === 'script') {
-    node('provider-status').textContent = tr('当前选择预设话术。提示词可保存，切换到模型 API 后应用。', "Scripted replies are active. Saved prompts apply when you switch to a model API.");
+    node('provider-status').textContent = tr(
+      '当前使用预设话术。保存的提示词和输出上限会在启用模型 API 时生效。',
+      'Scripted replies are active. Saved prompts and the output limit take effect when a model API is enabled.',
+    );
   } else if (!option.ready) {
     const required = provider === 'custom' ? 'LLM_CHAT_URL' : option.keyVariable;
     node('provider-status').textContent = tr('请在服务器配置 ' + required + ' 并重启服务。', 'Set ' + required + ' on the server and restart the service.');
   } else {
-    node('provider-status').textContent = tr('服务器配置已就绪。Temperature 留空时使用 API 默认值。', "The API is configured. Leave Temperature blank to use the API default.");
+    node('provider-status').textContent = tr('服务器配置已就绪。', 'The API is configured.');
   }
 }
 
@@ -137,7 +139,6 @@ async function saveSettings(event) {
     revision: config.modelSettings.revision,
     provider,
     model: node('api-model').value.trim(),
-    temperature: node('temperature').value === '' ? null : node('temperature').valueAsNumber,
     maxTokens: node('max-tokens').valueAsNumber,
     commonPrompt: node('common-prompt').value,
     prompts: Object.fromEntries(Object.keys(config.conditions).map(key => [key, node('prompt-' + key).value])),
@@ -252,7 +253,6 @@ function renderDetail(record, content) {
     if (record.reply_mode === 'model') {
       meta.append(
         pill(providerLabel(settings.provider, config.providers[settings.provider])),
-        pill('Temperature ' + (settings.temperature ?? tr('API 默认', "API default"))),
         pill(tr('最大输出 ', 'Max output ') + settings.maxTokens + ' tokens'),
       );
     }

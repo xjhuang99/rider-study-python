@@ -30,7 +30,7 @@ tr:last-child td { border-bottom: 0; }
 summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 .prompts { scroll-margin-top: 18px; }
 #settings-form { display: grid; gap: 12px; padding: 0 17px 17px; }
-.model-fields { display: grid; grid-template-columns: 1fr 1.35fr 1fr 1fr; gap: 10px; }
+.model-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; }
 #settings-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 #settings-form input, #settings-form select, #settings-form textarea { width: 100%; min-width: 0; }
 .model-fields input[type="number"] {

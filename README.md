@@ -22,6 +22,8 @@ python server.py
 
 默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
 
+「最大输出 Token」默认 160，可设置 16–1024。该上限适用于模型 API 的每次回复。
+
 ## Qualtrics 嵌入与数据关联
 
 在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天和回传字段，采用标准布局，由应用随机分组。导入后，将你的同意书放在情景前，将你的量表题添加到 Questionnaire／问卷区块。
