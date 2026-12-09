@@ -12,7 +12,7 @@ if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != --https ]]; then
     exit 1
 fi
 
-revision=aa247c38017da98a9d234137661a049dc6a48f38
+revision=82ec6d2fc0ba501c114e24a7c168741486828647
 repository=https://github.com/xjhuang99/rider-study-python.git
 release_dir="/opt/rider-study/releases/$revision"
 config_dir=/etc/rider-study
