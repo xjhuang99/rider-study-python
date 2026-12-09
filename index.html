@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>餐途外卖 · 配送体验</title>
+  <title>餐途外卖 · 订单超时</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/participant.css">
   <script type="module" src="/app.mjs"></script>
@@ -24,193 +24,26 @@
     </div>
   </header>
 
-  <main class="frame main">
-    <div class="page-heading">
-      <div><h1 data-t="pageTitle">外卖配送研究</h1><p data-t="pageDesc">查看订单，与骑手沟通并评价这次配送体验。</p></div>
-      <ol class="stepper" aria-label="研究进度">
-        <li data-step="intro"><span>1</span><span data-t="stepIntro">参与说明</span></li>
-        <li data-step="brief"><span>2</span><span data-t="stepBrief">查看订单</span></li>
-        <li data-step="chat"><span>3</span><span data-t="stepChat">骑手会话</span></li>
-        <li data-step="survey"><span>4</span><span data-t="stepSurvey">体验问卷</span></li>
-      </ol>
-    </div>
-
-    <div class="study-layout">
-      <aside id="order-side" class="order-side" aria-label="订单概览">
-        <section class="panel delivery-card" aria-labelledby="tracking-heading">
-          <div class="tracking-head"><span class="tracking-pill"><i></i><span id="tracking-label" data-t="late">已超时 12 分钟</span></span><span class="order-id" data-t="orderId">订单尾号 7318</span></div>
-          <h2 id="tracking-heading" data-t="tracking">骑手正在商家等餐</h2>
-          <div class="time-pair">
-            <div><span data-t="promise">承诺送达</span><strong data-order-time="promise">12:30</strong></div>
-            <div><span data-t="now">现在时间</span><strong data-order-time="now">12:42</strong></div>
-          </div>
-          <div class="overview-map" data-delivery-map></div>
-        </section>
-        <section class="panel meal-card" aria-labelledby="meal-heading">
-          <div class="meal-heading"><h2 id="meal-heading" data-t="order">订单详情</h2><span data-t="orderedAt">12:05 下单</span></div>
-          <div class="meal-row"><img src="/noodles.jpg" alt="" width="76" height="66"><div><strong data-t="restaurant">巷口牛肉面</strong><span data-t="meal">红烧牛肉面 × 1</span><small data-t="branch">文三路店</small></div></div>
-        </section>
-      </aside>
-
-      <div class="stage-area">
-        <div id="loading" class="panel blank-state" role="status" data-t="loading">正在加载配送体验…</div>
-
-        <section id="intro" class="panel intro" aria-labelledby="intro-title" hidden>
-          <div class="intro-top">
-            <div class="intro-icon" aria-hidden="true"><i></i><i></i></div>
-            <div><h2 id="intro-title" data-t="introTitle">参与说明</h2><p data-t="introTime">约 5 分钟</p></div>
-          </div>
-          <div class="intro-body">
-            <p data-t="introText">假设你点了一份午餐外卖，到承诺时间还没收到。你可以查看这笔订单，通过平台会话联系骑手。</p>
-            <ul class="study-notes">
-              <li data-t="introChat">请像平时点外卖一样自然地回复。</li>
-              <li data-t="introSurvey">会话结束后，请回答关于这次配送的问题。</li>
-            </ul>
-            <p class="support-text" data-t="privacy">聊天内容、选择和问卷答案会用于研究。请勿输入姓名、电话或地址。参与是自愿的，你可以随时退出。</p>
-            <form id="consent-form">
-              <label class="consent"><input type="checkbox" id="consent" required><span data-t="consent">我已阅读上述说明，愿意参加。</span></label>
-              <button class="primary" type="submit" data-t="start">开始并查看订单</button>
-            </form>
-          </div>
-        </section>
-
-        <section id="brief" class="panel brief" aria-labelledby="brief-title" hidden>
-          <header class="section-heading">
-            <h2 id="brief-title" tabindex="-1" data-t="briefTitle">你的外卖订单</h2>
-            <p data-t="briefText">已经过了承诺送达时间。查看订单后，你可以联系骑手询问进度。</p>
-          </header>
-          <div class="brief-meal"><img src="/noodles.jpg" alt="" width="88" height="76"><div><h3 data-t="shop">巷口牛肉面（文三路店）</h3><p data-t="meal">红烧牛肉面 × 1</p></div></div>
-          <dl class="order-facts">
-            <div><dt data-t="ordered">下单时间</dt><dd>12:05</dd></div>
-            <div><dt data-t="promise">承诺送达</dt><dd>12:30</dd></div>
-            <div><dt data-t="now">现在时间</dt><dd>12:42</dd></div>
-            <div><dt data-t="orderStatus">订单状态</dt><dd class="late-text" data-t="late">已超时 12 分钟</dd></div>
-          </dl>
-          <div class="embedded-brief-map" data-delivery-map></div>
-          <section class="dispatch" data-dispatch hidden>
-            <h3 data-t="dispatchTitle">平台调度信息</h3>
-            <ol class="dispatch-list">
-              <li><time>12:07</time><span data-t="dispatch1">系统派单，骑手同时负责 3 笔订单。</span></li>
-              <li><time>12:22</time><span data-t="dispatch2">系统预计出餐时间，商家实际晚了约 20 分钟。</span></li>
-              <li><time>12:30</time><span data-t="dispatch3">系统按预计出餐时间和 8 分钟路程计算承诺时间，延误后未更新。</span></li>
-            </ol>
-            <p data-t="dispatch4">按当前路况，骑手取餐后预计约 10 分钟到达。</p>
-          </section>
-          <button type="button" class="primary" id="enter-chat" data-t="enter">联系配送骑手</button>
-        </section>
-
-        <section id="chat" class="panel chat" aria-labelledby="chat-title" hidden>
-          <header class="chat-header">
-            <button class="back-button" id="back-order" type="button" aria-label="查看订单"><span aria-hidden="true">‹</span></button>
-            <div class="rider-icon" aria-hidden="true"><i></i></div>
-            <div class="rider-title"><h2 id="chat-title" data-t="rider">刘师傅</h2><p data-t="riderBadge">配送骑手</p></div>
-            <span class="online"><span aria-hidden="true"></span><span data-t="platformChat">平台会话</span></span>
-          </header>
-          <div class="order-strip">
-            <img src="/noodles.jpg" alt="" width="43" height="43">
-            <div><strong data-t="shop">巷口牛肉面（文三路店）</strong><p id="chat-order-status" data-t="orderStrip">尾号 7318 · 已超时 12 分钟</p></div>
-            <button class="text-button" id="view-order" type="button"><span data-t="orderView">订单详情</span><span aria-hidden="true">›</span></button>
-          </div>
-          <details id="chat-dispatch" class="chat-dispatch" data-dispatch hidden>
-            <summary data-t="dispatchTitle">平台调度信息</summary>
-            <p data-t="dispatch3">系统按预计出餐时间和 8 分钟路程计算承诺时间，延误后未更新。</p>
-            <p data-t="dispatch4">按当前路况，骑手取餐后预计约 10 分钟到达。</p>
-          </details>
-
-          <div id="conversation" class="conversation" role="log" aria-labelledby="chat-title" tabindex="0">
-            <div id="chat-time" class="time">12:42</div>
-            <div class="welcome" id="welcome"><p data-t="welcome">已连接到你的配送骑手</p><small data-t="welcomeHint">点击下方快捷消息，询问订单进度。</small></div>
-            <div id="messages" class="messages"></div>
-            <div id="typing" class="typing" role="status" hidden><i></i><i></i><i></i><span class="sr-only" data-t="typing">骑手正在输入</span></div>
-            <section id="request" class="request" aria-labelledby="request-title" hidden>
-              <div class="request-main">
-                <span aria-hidden="true" class="request-icon">✓</span>
-                <div><h3 id="request-title" tabindex="-1" data-t="request">骑手请求提前确认送达</h3><p data-t="requestHint">同意后订单会先显示为「已送达」，骑手仍会继续把餐送到。</p></div>
-              </div>
-              <div class="request-actions" id="request-actions">
-                <button type="button" class="secondary" data-decision="decline" data-t="decline">拒绝</button>
-                <button type="button" class="primary" data-decision="agree" data-t="agree">同意</button>
-              </div>
-              <p id="request-result" class="request-result" hidden></p>
-            </section>
-            <div id="chat-closing" class="messages closing-messages" hidden></div>
-          </div>
-
-          <footer class="chat-footer">
-            <div id="quick" class="quick"><button type="button" class="opener" id="opener"><span id="opener-text">我的订单到哪了？</span><span class="send-arrow" aria-hidden="true">↗</span></button></div>
-            <form id="reply-form">
-              <label class="sr-only" for="reply" data-t="replyLabel">回复骑手</label>
-              <input id="reply" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" data-placeholder="placeholder" placeholder="请输入消息" disabled>
-              <button class="primary" type="submit" id="send" data-t="send" disabled>发送</button>
-            </form>
-            <p id="chat-footer-note" data-t="choose" hidden>请在上方选择是否同意。</p>
-            <button type="button" class="primary" id="to-survey" data-t="toSurvey" hidden>结束对话，继续问卷</button>
-          </footer>
-        </section>
-
-        <section id="survey" class="panel survey" aria-labelledby="survey-title" hidden>
-          <header class="section-heading"><h2 id="survey-title" tabindex="-1" data-t="surveyTitle">关于这次配送</h2><p data-t="surveyIntro">订单已送达，请根据刚才的体验回答。</p></header>
-          <p id="decision-note" class="decision-note" hidden></p>
-          <form id="survey-form">
-            <div id="survey-outcomes" class="survey-outcomes" hidden>
-              <fieldset class="outcome">
-                <legend data-t="complaint">你会投诉这位骑手吗？</legend>
-                <div class="binary">
-                  <label><input type="radio" name="complain" value="1"><span data-t="yes">会</span></label>
-                  <label><input type="radio" name="complain" value="0"><span data-t="no">不会</span></label>
-                </div>
-              </fieldset>
-              <fieldset class="outcome">
-                <legend data-t="rating">请给这位骑手打分。</legend>
-                <div id="rating-options" class="star-options"></div>
-              </fieldset>
-              <fieldset class="outcome allocation">
-                <legend data-t="allocation">三方各应承担多少延期责任？</legend>
-                <p data-t="allocationHelp">调整两个分界点，将 100% 的责任分给三方。</p>
-                <div id="split-bars" class="split-bars" aria-hidden="true"></div>
-                <div class="split-controls">
-                  <label><span data-t="cut1">第一个分界点</span><input id="cut-one" type="range" min="0" max="67" value="33"></label>
-                  <label><span data-t="cut2">第二个分界点</span><input id="cut-two" type="range" min="33" max="100" value="67"></label>
-                </div>
-                <ul id="split-legend" class="split-legend"></ul>
-              </fieldset>
-            </div>
-            <div id="survey-items"></div>
-            <label class="comment"><span id="comment-title" data-t="probe">你认为这项研究想了解什么？（选填）</span><textarea id="survey-comment" rows="3" maxlength="1000" data-placeholder="commentHint" placeholder="请勿填写个人信息"></textarea></label>
-            <button class="primary" type="submit" data-t="submit">提交问卷</button>
-          </form>
-        </section>
-
-        <section id="finished" class="panel finished" aria-labelledby="finished-title" hidden>
-          <div class="finish-icon" aria-hidden="true">✓</div>
-          <h2 id="finished-title" tabindex="-1" data-t="done">感谢参与</h2>
-          <p id="finished-message"></p>
-          <div id="finished-chat" class="messages" hidden></div>
-          <p id="finished-next" class="support-text" hidden data-t="embeddedNext">请回到外层问卷，点击「下一步」。</p>
-          <a href="/researcher" class="secondary" id="back-to-research" hidden data-t="backToResearch">返回研究员页面</a>
-        </section>
-
-        <div id="error-panel" class="error-panel" hidden><p role="alert" id="error-message"></p><button class="secondary" type="button" id="retry" data-t="retry">重试</button></div>
+  <main class="frame order-main">
+    <section id="brief" class="panel order-card" aria-labelledby="brief-title">
+      <header class="order-heading">
+        <div>
+          <h1 id="brief-title" data-t="title" tabindex="-1">订单超时</h1>
+          <p id="order-status" class="tracking-pill"><i aria-hidden="true"></i><span data-t="status">配送中 · 已超时 12 分钟</span></p>
+        </div>
+        <span class="order-number" data-t="orderId">订单尾号 7318</span>
+      </header>
+      <div class="brief-meal">
+        <img src="/noodles.jpg" alt="" width="68" height="64">
+        <div><h2 data-t="shop">巷口牛肉面（文三路店）</h2><p data-t="meal">招牌红烧牛肉面 ×1</p></div>
       </div>
-    </div>
-  </main>
-
-  <dialog id="order-dialog" class="order-dialog" aria-labelledby="order-dialog-title">
-    <div class="order-dialog-head"><h2 id="order-dialog-title" data-t="order">订单详情</h2><form method="dialog"><button class="secondary" type="submit" data-t="close">关闭</button></form></div>
-    <div class="order-dialog-body">
-      <div class="brief-meal"><img src="/noodles.jpg" alt="" width="88" height="76"><div><h3 data-t="shop">巷口牛肉面（文三路店）</h3><p data-t="meal">红烧牛肉面 × 1</p></div></div>
       <dl class="order-facts">
-        <div><dt data-t="orderId">订单尾号 7318</dt><dd id="dialog-delivery" data-t="late">已超时 12 分钟</dd></div>
-        <div><dt data-t="promise">承诺送达</dt><dd data-order-time="promise">12:30</dd></div>
-        <div><dt data-t="now">现在时间</dt><dd data-order-time="now">12:42</dd></div>
+        <div><dt data-t="ordered">下单时间</dt><dd><time datetime="12:05">12:05</time></dd></div>
+        <div><dt data-t="promise">承诺送达</dt><dd><time datetime="12:55">12:55</time></dd></div>
+        <div><dt data-t="now">现在时间</dt><dd><time datetime="13:07">13:07</time></dd></div>
       </dl>
-      <div class="order-dialog-map" data-delivery-map></div>
-    </div>
-  </dialog>
-
-  <template id="delivery-map-template">
     <figure class="delivery-map">
-      <div class="route-map" role="img" data-map-label="mapDescription" aria-label="配送情景示意地图，虚线从商家取餐点沿街道通往收货点">
+      <div class="route-map" role="img" data-map-label="mapDescription" aria-label="配送情景示意地图，虚线从沿街道通往收货点">
         <img src="/delivery-map.png" alt="" width="840" height="440">
         <span class="map-road map-road-wensan" data-t="mapWensan">文三路</span>
         <span class="map-road map-road-xueyuan" data-t="mapXueyuan">学苑街</span>
@@ -220,9 +53,55 @@
       </div>
       <figcaption class="map-caption">
         <span data-t="mapCaption">配送情景示意</span>
-        <span class="map-legend"><i aria-hidden="true"></i><span data-t="mapRoute">取餐后路线</span></span>
+        <span class="map-legend"><i aria-hidden="true"></i><span data-t="mapRoute">配送路线</span></span>
       </figcaption>
     </figure>
-  </template>
+      <button type="button" class="primary" id="enter-chat" data-t="enter">联系骑手</button>
+    </section>
+    <section id="chat" class="panel chat" aria-labelledby="chat-title" hidden>
+      <header class="chat-header">
+        <button class="back-button" id="back-order" type="button" aria-label="查看订单"><span aria-hidden="true">‹</span></button>
+        <div class="rider-icon" aria-hidden="true"><i></i></div>
+        <div class="rider-title"><h2 id="chat-title" tabindex="-1" data-t="rider">刘师傅</h2><p data-t="riderBadge">配送骑手</p></div>
+        <span class="online"><span aria-hidden="true"></span><span data-t="platformChat">平台会话</span></span>
+      </header>
+      <div class="order-strip">
+        <img src="/noodles.jpg" alt="" width="43" height="43">
+        <div><strong data-t="shop">巷口牛肉面（文三路店）</strong><p id="chat-order-status" data-t="orderStrip">尾号 7318 · 已超时 12 分钟</p></div>
+        <button class="text-button" id="view-order" type="button"><span data-t="orderView">订单详情</span><span aria-hidden="true">›</span></button>
+      </div>
+      <div id="conversation" class="conversation" role="log" aria-labelledby="chat-title" tabindex="0">
+        <div id="chat-time" class="time">13:07</div>
+        <div class="welcome" id="welcome"><p data-t="welcome">已连接到你的配送骑手</p><small data-t="welcomeHint">点击下方快捷消息，询问订单进度。</small></div>
+        <div id="messages" class="messages"></div>
+        <div id="typing" class="typing" role="status" hidden><i></i><i></i><i></i><span class="sr-only" data-t="typing">骑手正在输入</span></div>
+        <section id="request" class="request" aria-labelledby="request-title" hidden>
+          <div class="request-main">
+            <span aria-hidden="true" class="request-icon">✓</span>
+            <div><h3 id="request-title" tabindex="-1" data-t="request">骑手请求提前确认送达</h3><p data-t="requestHint">同意后订单会先显示为「已送达」，骑手仍会继续把餐送到。</p></div>
+          </div>
+          <div class="request-actions" id="request-actions">
+            <button type="button" class="secondary" data-decision="decline" data-t="decline">拒绝</button>
+            <button type="button" class="primary" data-decision="agree" data-t="agree">同意</button>
+          </div>
+          <p id="request-result" class="request-result" hidden></p>
+        </section>
+        <div id="chat-closing" class="messages closing-messages" hidden></div>
+      </div>
+
+      <footer class="chat-footer">
+        <div id="quick" class="quick"><button type="button" class="opener" id="opener"><span id="opener-text">我的订单到哪了？</span><span class="send-arrow" aria-hidden="true">↗</span></button></div>
+        <form id="reply-form">
+          <label class="sr-only" for="reply" data-t="replyLabel">回复骑手</label>
+          <input id="reply" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" data-placeholder="placeholder" placeholder="请输入消息" disabled>
+          <button class="primary" type="submit" id="send" data-t="send" disabled>发送</button>
+        </form>
+        <p id="chat-footer-note" data-t="choose" hidden>请在上方选择是否同意。</p>
+        <p id="chat-complete" role="status" data-t="complete" hidden>聊天已结束。</p>
+      </footer>
+    </section>
+
+    <div id="error-panel" class="error-panel" hidden><p role="alert" id="error-message"></p><button class="secondary" type="button" id="retry" data-t="retry">重试</button></div>
+  </main>
 </body>
 </html>

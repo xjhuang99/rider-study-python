@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from study import CONDITIONS, ORDER_PROMPT
+from study import CONDITIONS, LATE_ORDER_PROMPT
 
 PROVIDER = os.environ.get("LLM_PROVIDER", "custom" if os.environ.get("LLM_CHAT_URL") else "script")
 PROVIDERS = {
@@ -59,7 +59,7 @@ def default_settings():
         "model": model_default(PROVIDER),
         "temperature": None,
         "maxTokens": 160,
-        "commonPrompt": ORDER_PROMPT,
+        "commonPrompt": LATE_ORDER_PROMPT,
         "prompts": {key: value["prompt"] for key, value in CONDITIONS.items()},
     }
 

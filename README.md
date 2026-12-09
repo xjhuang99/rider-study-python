@@ -1,9 +1,47 @@
 # 餐途外卖 · 配送研究原型
 
-Python 3.11+、SQLite、HTML、CSS 和原生 JavaScript。默认使用内置示例回复，无需安装第三方包。
+Python 3.11+、SQLite、HTML、CSS 和 JavaScript。默认使用预设骑手话术，无需第三方 Python 包。
 
-## 研究员工作台
+```sh
+python server.py
+```
 
-启动 `python server.py` 后，参与者入口为 `/`，研究员工作台为 `/researcher`。登录后可选择预设话术、DeepSeek、OpenAI / GPT 或兼容 API，可设置模型、Temperature、最大输出 Token，以及三组共用和各组独立的提示词。工作台提供条件测试、Qualtrics 嵌入代码、会话和问卷查看，以及按筛选下载 CSV。
+- 参与者页面为 `/`，English 入口为 `/?lang=en`。页面从迟到的午餐订单开始。参与者联系骑手，发送一条快捷消息，再自由回复一次，然后选择是否提前确认送达。直接访问网页生成测试记录，正式样本从 Qualtrics 进入。
+- 研究员工作台为 `/researcher`，英文界面为 `/researcher?lang=en`。启动时读取 `RESEARCHER_PASSWORD`，本地未设置时会生成临时密码。工作台可以按条件筛选会话、查看原文、下载 CSV、测试各组并配置模型。
+- 会话默认存入 `private/study.sqlite3`，可通过 `STUDY_DB_PATH` 修改。升级保留 SQLite 内的历史数据。工作台导出会话、条件、选择、用时和模型参数。
 
-保存后的设置应用于新会话。CSV 包含设置版本和所用模型的参数及提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，OpenAI 使用 `OPENAI_API_KEY`，兼容 API 使用 `LLM_CHAT_URL` 与可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`。更新环境变量后重启 `rider-study.service`。
+## 三组实验条件
+
+三组看到同一订单。12:05 下单，承诺 12:55，目前 13:07，配送中且已超时 12 分钟。骑手的到达估计为约 8 分钟。
+
+| 条件 | 回复方式 |
+| --- | --- |
+| `algorithm` | 简短、非人格化的配送状态更新 |
+| `human_no_play` | 普通骑手的第一人称自然回复 |
+| `play_bid` | 自然回复中加入轻松的玩笑和接梗机会 |
+
+默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
+
+## Qualtrics 嵌入与数据关联
+
+在工作台的「嵌入 Qualtrics」填写公开 HTTPS 站点，可下载中文或英文 QSF。打开 Qualtrics 的「Create Project → Survey → From a File」分别导入。模板含情景说明、聊天和回传字段，采用标准布局，由应用随机分组。导入后，将你的同意书放在情景前，将你的量表题添加到 Questionnaire／问卷区块。
+
+如果已有 Qualtrics 项目，展开工作台中的「嵌入已有问卷」，使用以下步骤。
+
+1. 参与说明和同意书。
+2. 添加一题 **Descriptive Text**，用于展示迟到订单和聊天。在研究员工作台点「嵌入 Qualtrics」，将题目 HTML 和 JavaScript 粘贴进同一题的两个编辑器。
+3. 后续问卷。聊天结束时，嵌入脚本通过 `postMessage` 接收本次会话的数据，写入 Embedded Data，启用「下一步」。
+
+在 Survey Flow 中，先添加 Embedded Data，再进入聊天题所在区块。若使用 Qualtrics Randomizer，先把 `rider_condition` 赋值为三种条件之一，同时在工作台选「使用 Qualtrics 的 rider_condition 字段」。否则应用随机分组。
+
+| Qualtrics Embedded Data（标准布局） | 研究员 CSV |
+| --- | --- |
+| `rider_session_id` | `session_id` |
+| `rider_condition` | `condition` |
+| `rider_language` | `language` |
+| `rider_decision` | `decision` |
+| `rider_reply_mode` | `reply_mode` |
+| `rider_elapsed_ms` | `chat_elapsed_ms` |
+| `rider_decision_latency_ms` | `decision_latency_ms` |
+
+Simple Layout 在工作台选择对应布局，再将生成的 `__js_` 字段名添加到 Survey Flow。分别导出 Qualtrics 问卷和研究员 CSV，以 `rider_session_id`（Simple Layout 为 `__js_rider_session_id`）和 `session_id` 合并。聊天原文保存在应用中。正式发布前，用目标 Qualtrics 问卷的 Preview 完成一次聊天和作答，并确认导出的会话 ID 一致。

@@ -26,7 +26,10 @@ from model_settings import (
     PROMPT_LIMIT, PROVIDER, PROVIDERS, default_settings, endpoint, model_default, provider_options, provider_ready,
     request_parameters, validate_settings,
 )
-from study import CLOSINGS, COMMON_PROMPT, CONDITIONS, LEGACY_PROMPT_VERSION, OPENER, ORDER_PROMPT, ORDER_QUESTIONS, ORDER_REPLIES, PARTIES, PROMPT_VERSION, QUESTIONS
+from study import (
+    CLOSINGS, COMMON_PROMPT, CONDITIONS, LATE_ORDER_PROMPT, LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION,
+    OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES, PROMPT_VERSION,
+)
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("STUDY_DB_PATH", ROOT / "private" / "study.sqlite3"))
@@ -36,9 +39,7 @@ AUTH_LIFETIME = 8 * 60 * 60
 RESEARCH_COOKIE = "rider_researcher"
 CHANNELS = ("web", "qualtrics_study", "qualtrics_chat")
 INFO_CONDITIONS = ("opaque", "transparent")
-INFO_MODE = os.environ.get("STUDY_INFO_MODE", "opaque")
 SHARES = tuple(f"resp_{party}" for party in PARTIES)
-EXTRA_OUTCOMES = ("complain", "rating", *SHARES, "split_order", *ORDER_QUESTION_KEYS, "humanness_mean", "probe")
 MAX_BODY = 24_000
 MAX_SETTINGS_BODY = 56_000
 PAGE_SIZE = 25
@@ -51,6 +52,8 @@ FILES = {
     "/researcher/": "researcher.html",
     "/app.mjs": "app.mjs",
     "/researcher.mjs": "researcher.mjs",
+    "/researcher-copy.mjs": "researcher-copy.mjs",
+    "/qualtrics-qsf.mjs": "qualtrics-qsf.mjs",
     "/styles.css": "styles.css",
     "/participant.css": "participant.css",
     "/noodles.jpg": "noodles.jpg",
@@ -139,7 +142,12 @@ def model_reply(record, transcript, settings):
 def rider_reply(record, transcript, turn, settings):
     if record["reply_mode"] == "script":
         condition = record["condition"]
-        replies = CONDITIONS[condition]["replies"] if record["prompt_version"] == LEGACY_PROMPT_VERSION else ORDER_REPLIES[condition]
+        version = record["prompt_version"]
+        replies = {
+            LEGACY_PROMPT_VERSION: CONDITIONS[condition]["replies"],
+            "draft-2": ORDER_REPLIES[condition],
+            PROMPT_VERSION: LATE_ORDER_REPLIES[condition],
+        }[version]
         return replies[record["language"]][turn]
     return model_reply(record, transcript, settings)
 
@@ -196,15 +204,12 @@ def csv_download(records):
     writer = csv.writer(output)
     writer.writerow([
         "session_id", "condition", "language", "channel", "is_demo", "stage",
-        "reply_mode", "model_name", "prompt_version", "consent_source", "decision",
-        "consented_at_utc", "first_message_at_utc", "decision_at_utc", "completed_at_utc",
-        "chat_elapsed_ms", *QUESTION_KEYS, "comment", "transcript_json",
-        "info_condition", "request_at_utc", "decision_latency_ms", *EXTRA_OUTCOMES,
+        "reply_mode", "model_name", "prompt_version", "decision",
+        "started_at_utc", "first_message_at_utc", "decision_at_utc", "completed_at_utc",
+        "chat_elapsed_ms", "request_at_utc", "decision_latency_ms", "transcript_json",
         "settings_revision", "api_provider", "temperature", "max_output_tokens", "common_prompt", "condition_prompt",
     ])
     for record in records:
-        answers = record["questionnaire"] or {}
-        outcomes = record["order_questionnaire"] or {}
         settings = record["model_settings"] or {}
         model_settings = settings if record["reply_mode"] == "model" else {}
         decision_at = record["decision_at"]
@@ -214,12 +219,10 @@ def csv_download(records):
         writer.writerow([
             record["id"], record["condition"], record["language"], record["channel"], record["is_demo"],
             record["stage"], record["reply_mode"], csv_text(record["model_name"]), record["prompt_version"],
-            record["consent_source"], record["decision"], iso_time(record["started_at"]),
+            record["decision"], iso_time(record["started_at"]),
             iso_time(first_message_at), iso_time(decision_at), iso_time(record["completed_at"]), elapsed,
-            *(answers.get(key) for key in QUESTION_KEYS),
-            csv_text(answers.get("comment")), json.dumps(record["messages"], ensure_ascii=False),
-            record["info_condition"], iso_time(request_at), max(0, decision_at - request_at) if decision_at is not None and request_at is not None else "",
-            *(csv_text(outcomes.get(key)) if key == "probe" else outcomes.get(key) for key in EXTRA_OUTCOMES),
+            iso_time(request_at), max(0, decision_at - request_at) if decision_at is not None and request_at is not None else "",
+            json.dumps(record["messages"], ensure_ascii=False),
             settings.get("revision"), settings.get("provider"), model_settings.get("temperature"),
             model_settings.get("maxTokens"), csv_text(model_settings.get("commonPrompt")),
             csv_text(model_settings.get("prompts", {}).get(record["condition"])),
@@ -250,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command in ("GET", "HEAD") and path in FILES:
                 self.asset(path)
             elif self.command == "GET" and path == "/api/study/config":
-                self.json({"opener": OPENER, "questions": QUESTIONS, "orderQuestions": ORDER_QUESTIONS})
+                self.json({"opener": OPENER})
             elif self.command == "POST" and path == "/api/study/start":
                 self.start()
             elif self.command == "GET" and path == "/api/study/session":
@@ -336,19 +339,22 @@ class Handler(BaseHTTPRequestHandler):
         return record
 
     def public_view(self, db, record):
-        legacy = record["prompt_version"] == LEGACY_PROMPT_VERSION
         response = {
             "stage": record["stage"],
             "language": record["language"],
             "decision": record["decision"],
             "messages": messages(db, record["id"]),
-            "legacy": legacy,
-            "info": record["info_condition"],
-            "chatEntered": legacy or record["chat_entered_at"] is not None or record["stage"] != "initial",
-            "surveyOpened": legacy or record["survey_opened_at"] is not None,
             "closingMessage": record["closing_message"],
-            "responsibilityOrder": responsibility_order(record["id"]),
         }
+        if record["prompt_version"] != PROMPT_VERSION:
+            legacy = record["prompt_version"] == LEGACY_PROMPT_VERSION
+            response.update(
+                legacy=legacy,
+                info=record["info_condition"],
+                chatEntered=legacy or record["chat_entered_at"] is not None or record["stage"] != "initial",
+                surveyOpened=legacy or record["survey_opened_at"] is not None,
+                responsibilityOrder=responsibility_order(record["id"]),
+            )
         if record["channel"] != "web" and record["stage"] == "complete":
             response["completion"] = {
                 "type": "rider-chat:complete",
@@ -360,6 +366,8 @@ class Handler(BaseHTTPRequestHandler):
                 "replyMode": record["reply_mode"],
                 "elapsedMs": max(0, record["decision_at"] - record["first_message_at"]),
             }
+            if record["request_at"] is not None:
+                response["completion"]["decisionLatencyMs"] = max(0, record["decision_at"] - record["request_at"])
         return response
 
     def start(self):
@@ -367,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
         token_hash = study_token_hash(self.headers.get("X-Study-Token"))
         language = data.get("language")
         channel = data.get("channel")
-        if language not in ("zh", "en") or channel not in CHANNELS or data.get("consent") is not True:
+        if language not in ("zh", "en") or channel not in CHANNELS:
             raise Problem(400, "invalid_study_settings")
         demo = data.get("demoCondition")
         condition = data.get("condition") if channel != "web" else None
@@ -375,12 +383,9 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem(403, "researcher_required")
         if not all(value is None or isinstance(value, str) and value in CONDITIONS for value in (condition, demo)):
             raise Problem(400, "invalid_condition")
-        forced_info = data.get("demoInfo") if demo is not None else None
-        if forced_info is not None and forced_info not in INFO_CONDITIONS:
-            raise Problem(400, "invalid_condition")
-        info = forced_info or (secrets.choice(INFO_CONDITIONS) if INFO_MODE == "random" else INFO_MODE)
         condition = demo or condition or secrets.choice(tuple(CONDITIONS))
-        consent_source = "external" if channel == "qualtrics_chat" else "in_app"
+        channel = "web" if channel == "web" else "qualtrics_chat"
+        is_demo = demo is not None or channel == "web"
         with connect(DB_PATH, write=True) as db:
             settings = read_model_settings(db)
             mode = "script" if settings["provider"] == "script" else "model"
@@ -390,9 +395,9 @@ class Handler(BaseHTTPRequestHandler):
                    settings_revision)
                    VALUES (?, ?, ?, ?, ?, ?, 'initial', ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(token_hash) DO NOTHING""",
-                (secrets.token_hex(16), token_hash, condition, language, channel, int(demo is not None),
-                 mode, settings["model"], PROMPT_VERSION, consent_source, now_ms(), info,
-                 now_ms() if channel == "qualtrics_chat" else None, settings["revision"]),
+                (secrets.token_hex(16), token_hash, condition, language, channel, int(is_demo),
+                 mode, settings["model"], PROMPT_VERSION, "external", now_ms(), "opaque",
+                 now_ms(), settings["revision"]),
             )
             result = self.public_view(db, self.get_session(db))
         self.json(result)
@@ -435,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
             decision = data.get("decision")
             if decision not in ("agree", "decline"):
                 raise Problem(400, "invalid_decision")
-            if record["channel"] == "qualtrics_chat":
+            if record["prompt_version"] == PROMPT_VERSION or record["channel"] == "qualtrics_chat":
                 next_stage = "complete"
         elif action == "submit":
             answer_set = validated_answers(record, data.get("answers"))
@@ -507,9 +512,6 @@ class Handler(BaseHTTPRequestHandler):
                 "modelSettings": settings,
                 "providers": provider_options(),
                 "promptLimit": PROMPT_LIMIT,
-                "questions": QUESTIONS,
-                "orderQuestions": ORDER_QUESTIONS,
-                "infoMode": INFO_MODE,
             })
         elif self.command == "POST" and path == "/api/researcher/settings":
             self.save_settings()
@@ -574,18 +576,21 @@ def main():
     global RESEARCHER_PASSWORD
     if PROVIDER not in PROVIDERS:
         raise SystemExit("LLM_PROVIDER must be script, deepseek, openai, or custom.")
-    if INFO_MODE not in (*INFO_CONDITIONS, "random"):
-        raise SystemExit("STUDY_INFO_MODE must be opaque, transparent, or random.")
     if not RESEARCHER_PASSWORD:
         RESEARCHER_PASSWORD = secrets.token_urlsafe(15)
         print(f"Temporary researcher password: {RESEARCHER_PASSWORD}", flush=True)
     initialize(DB_PATH)
     with connect(DB_PATH, write=True) as db:
-        if read_model_settings(db) is None:
+        current = read_model_settings(db)
+        if current is None:
             try:
                 settings = validate_settings(default_settings())
             except ValueError as error:
                 raise SystemExit("Check the initial LLM provider credentials, URL, and model in the server environment.") from error
+            insert_model_settings(db, settings)
+        elif current["commonPrompt"] == ORDER_PROMPT:
+            settings = {key: value for key, value in current.items() if key != "revision"}
+            settings["commonPrompt"] = LATE_ORDER_PROMPT
             insert_model_settings(db, settings)
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "3000"))

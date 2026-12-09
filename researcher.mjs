@@ -1,11 +1,14 @@
+import { qualtricsSurvey } from '/qualtrics-qsf.mjs';
+import { locale, localizeResearcher, tr } from '/researcher-copy.mjs';
+
 const node = id => document.getElementById(id);
+localizeResearcher();
 const labels = {
-  initial: '待发起会话', reply: '等待回复', choice: '等待选择', survey: '填写问卷', complete: '已完成',
-  agree: '同意', decline: '拒绝', script: '脚本回复', model: '模型回复',
-  opaque: '简版', transparent: '透明版',
-  early_confirmation_requested: '骑手请求提前确认送达', marked_delivered_early: '骑手提前标记已送达', order_arrived: '订单实际送达',
+  initial: tr('待发起会话', "Not started"), reply: tr('等待回复', "Awaiting reply"), choice: tr('等待选择', "Awaiting decision"), survey: tr('旧版待完成', "Previous version, unfinished"), complete: tr('已完成', "Completed"),
+  agree: tr('同意', "Agreed"), decline: tr('拒绝', "Declined"), script: tr('脚本回复', "Scripted replies"), model: tr('模型回复', "Model replies"),
+  early_confirmation_requested: tr('骑手请求提前确认送达', "Rider requested early confirmation"), marked_delivered_early: tr('骑手提前标记已送达', "Rider marked the order delivered early"), order_arrived: tr('订单实际送达', "Order arrived"),
 };
-const formatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
+const formatter = new Intl.DateTimeFormat(tr('zh-CN', 'en'), { dateStyle: 'medium', timeStyle: 'short' });
 let config = null;
 let bridgeSource = '';
 let page = 1;
@@ -47,7 +50,7 @@ function handleError(error) {
     showLogin(true);
     return;
   }
-  showError('无法加载研究数据，请刷新页面重试。');
+  showError(tr('无法加载研究数据，请刷新页面重试。', "Could not load study data. Refresh to try again."));
 }
 
 async function enterWorkspace() {
@@ -58,12 +61,18 @@ async function enterWorkspace() {
   await loadRecords();
 }
 
+function providerLabel(provider, item) {
+  if (provider === 'script') return tr('预设话术', 'Scripted replies');
+  if (provider === 'custom') return tr('自定义兼容 API', 'Custom compatible API');
+  return item.label;
+}
+
 function renderSettings() {
   const settings = config.modelSettings;
   const provider = node('api-provider');
   provider.replaceChildren();
   for (const [key, item] of Object.entries(config.providers)) {
-    const option = element('option', item.label);
+    const option = element('option', providerLabel(key, item));
     option.value = key;
     provider.append(option);
   }
@@ -73,7 +82,7 @@ function renderSettings() {
   node('max-tokens').value = settings.maxTokens;
   node('common-prompt').value = settings.commonPrompt;
   node('common-prompt').maxLength = config.promptLimit;
-  node('settings-revision').textContent = '设置版本 ' + settings.revision;
+  node('settings-revision').textContent = tr('设置版本 ', "Settings revision ") + settings.revision;
   node('settings-status').textContent = '';
   showProviderState();
 
@@ -82,11 +91,11 @@ function renderSettings() {
   for (const option of Array.from(select.options).slice(1)) option.remove();
   node('prompts').replaceChildren();
   for (const [id, language] of Object.entries(config.conditions)) {
-    const option = element('option', language.zh);
+    const option = element('option', language[locale]);
     option.value = id;
     select.append(option);
     const card = element('article', undefined, 'prompt-card');
-    const label = element('label', language.zh);
+    const label = element('label', language[locale]);
     label.htmlFor = 'prompt-' + id;
     const prompt = element('textarea');
     prompt.id = label.htmlFor;
@@ -94,21 +103,14 @@ function renderSettings() {
     prompt.required = true;
     prompt.maxLength = config.promptLimit;
     prompt.value = settings.prompts[id];
-    const link = element('a', '测试此条件', 'secondary');
-    link.dataset.condition = id;
+    const link = element('a', tr('测试此条件', "Test this condition"), 'secondary');
+    link.href = '/?' + new URLSearchParams({ demo: id, lang: locale, new: '1' });
     link.target = '_blank';
     link.rel = 'noopener';
     card.append(label, prompt, link);
     node('prompts').append(card);
   }
   select.value = savedCondition;
-  updateTestLinks();
-}
-
-function updateTestLinks() {
-  for (const link of node('prompts').querySelectorAll('a')) {
-    link.href = '/?' + new URLSearchParams({ demo: link.dataset.condition, info: node('test-info').value, new: '1' });
-  }
 }
 
 function showProviderState() {
@@ -117,12 +119,12 @@ function showProviderState() {
   for (const field of ['api-model', 'temperature', 'max-tokens']) node(field).disabled = provider === 'script';
   node('save-settings').disabled = savingSettings || !option.ready;
   if (provider === 'script') {
-    node('provider-status').textContent = '当前选择预设话术。提示词可保存，切换到模型 API 后应用。';
+    node('provider-status').textContent = tr('当前选择预设话术。提示词可保存，切换到模型 API 后应用。', "Scripted replies are active. Saved prompts apply when you switch to a model API.");
   } else if (!option.ready) {
     const required = provider === 'custom' ? 'LLM_CHAT_URL' : option.keyVariable;
-    node('provider-status').textContent = '请在服务器配置 ' + required + ' 并重启服务。';
+    node('provider-status').textContent = tr('请在服务器配置 ' + required + ' 并重启服务。', 'Set ' + required + ' on the server and restart the service.');
   } else {
-    node('provider-status').textContent = '服务器配置已就绪。Temperature 留空时使用 API 默认值。';
+    node('provider-status').textContent = tr('服务器配置已就绪。Temperature 留空时使用 API 默认值。', "The API is configured. Leave Temperature blank to use the API default.");
   }
 }
 
@@ -142,19 +144,19 @@ async function saveSettings(event) {
   };
   savingSettings = true;
   showProviderState();
-  status.textContent = '正在保存…';
+  status.textContent = tr('正在保存…', "Saving…");
   try {
     config.modelSettings = await api('settings', data);
-    node('settings-revision').textContent = '设置版本 ' + config.modelSettings.revision;
-    status.textContent = '已保存。新会话将使用这版设置。';
+    node('settings-revision').textContent = tr('设置版本 ', "Settings revision ") + config.modelSettings.revision;
+    status.textContent = tr('已保存。新会话将使用这版设置。', "Saved. New sessions will use these settings.");
   } catch (error) {
     if (error.message === 'researcher_required') handleError(error);
     const messages = {
-      settings_changed: '设置已被另一位研究员更新。请保留你的编辑，刷新后再提交。',
-      invalid_model_settings: '请检查模型、参数范围和提示词填写是否正确。',
-      provider_unavailable: '所选 API 尚未配置。请检查服务器设置。',
+      settings_changed: tr('设置已被另一位研究员更新。请保留你的编辑，刷新后再提交。', "Another researcher updated these settings. Keep a copy of your edits, refresh, and try again."),
+      invalid_model_settings: tr('请检查模型、参数范围和提示词填写是否正确。', "Check the model, parameter ranges, and prompts."),
+      provider_unavailable: tr('所选 API 尚未配置。请检查服务器设置。', "The selected API needs to be configured on the server."),
     };
-    status.textContent = messages[error.message] || '设置保存失败，请重试。';
+    status.textContent = messages[error.message] || tr('设置保存失败，请重试。', "Could not save settings. Try again.");
   } finally {
     savingSettings = false;
     showProviderState();
@@ -169,9 +171,9 @@ async function loadRecords() {
   try {
     const data = await api('records?' + filters.toString());
     if (sequence !== requestCount) return;
-    for (const key of ['total', 'completed', 'agreed', 'declined']) node(key).textContent = String(data.counts[key]);
+    for (const key of ['total', 'completed']) node(key).textContent = String(data.counts[key]);
     const totalPages = Math.max(1, Math.ceil(data.counts.total / data.pageSize));
-    node('result-count').textContent = '共 ' + data.counts.total + ' 条';
+    node('result-count').textContent = tr('共 ' + data.counts.total + ' 条', data.counts.total + ' sessions');
     node('pagination').hidden = totalPages === 1;
     node('page-text').textContent = data.page + ' / ' + totalPages;
     node('previous').disabled = data.page === 1;
@@ -194,17 +196,16 @@ function renderRows(rows) {
     const row = element('tr');
     for (const text of [
       record.id.slice(0, 10),
-      config.conditions[record.condition].zh,
-      labels[record.info_condition],
-      record.is_demo ? '研究员测试' : '参与者',
+      config.conditions[record.condition][locale],
+      record.is_demo ? tr('研究员测试', "Researcher test") : tr('参与者', "Participant"),
       labels[record.decision] || '—',
     ]) row.append(element('td', text));
     const status = element('td');
     status.append(pill(labels[record.stage], record.stage === 'complete'));
     const action = element('td');
-    const open = element('button', '查看', 'text-button table-open');
+    const open = element('button', tr('查看', "View"), 'text-button table-open');
     open.type = 'button';
-    open.setAttribute('aria-label', '查看会话 ' + record.id.slice(0, 10));
+    open.setAttribute('aria-label', tr('查看会话 ', "View session ") + record.id.slice(0, 10));
     open.addEventListener('click', () => viewRecord(record.id));
     action.append(open);
     row.append(status, element('td', formatter.format(new Date(record.started_at))), action);
@@ -217,7 +218,7 @@ async function viewRecord(id) {
   const dialog = node('detail-dialog');
   const content = node('detail-content');
   node('detail-id').textContent = id;
-  content.replaceChildren(element('p', '加载中…'));
+  content.replaceChildren(element('p', tr('加载中…', "Loading…")));
   dialog.showModal();
   try {
     const result = await api('records/' + id);
@@ -225,7 +226,7 @@ async function viewRecord(id) {
     renderDetail(result, content);
   } catch (error) {
     if (error.message === 'researcher_required') handleError(error);
-    else if (sequence === detailRequest) content.replaceChildren(element('p', '无法读取这条记录。'));
+    else if (sequence === detailRequest) content.replaceChildren(element('p', tr('无法读取这条记录。', "Could not load this session.")));
   }
 }
 
@@ -238,67 +239,35 @@ function section(title) {
 function renderDetail(record, content) {
   const meta = element('div', undefined, 'record-summary');
   meta.append(
-    pill(config.conditions[record.condition].zh),
-    pill(labels[record.info_condition]),
+    pill(config.conditions[record.condition][locale]),
     pill(record.prompt_version),
-    pill(record.is_demo ? '研究员测试' : '参与者'),
+    pill(record.is_demo ? tr('研究员测试', "Researcher test") : tr('参与者', "Participant")),
     pill(labels[record.stage], record.stage === 'complete'),
-    pill(labels[record.decision] || '尚未选择'),
+    pill(labels[record.decision] || tr('尚未选择', "No decision")),
     pill(record.model_name || labels[record.reply_mode]),
   );
   const settings = record.model_settings;
   if (settings) {
-    meta.append(pill('设置版本 ' + settings.revision));
+    meta.append(pill(tr('设置版本 ', "Settings revision ") + settings.revision));
     if (record.reply_mode === 'model') {
       meta.append(
-        pill(config.providers[settings.provider].label),
-        pill('Temperature ' + (settings.temperature ?? 'API 默认')),
-        pill('最大输出 ' + settings.maxTokens + ' Token'),
+        pill(providerLabel(settings.provider, config.providers[settings.provider])),
+        pill('Temperature ' + (settings.temperature ?? tr('API 默认', "API default"))),
+        pill(tr('最大输出 ', 'Max output ') + settings.maxTokens + ' tokens'),
       );
     }
   }
-  const transcript = section('会话原文');
+  const transcript = section(tr('会话原文', "Chat transcript"));
   if (record.messages.length) {
     const messages = element('div', undefined, 'messages');
     for (const message of record.messages) {
-      const speaker = message.role === 'user' ? '参与者' : message.role === 'assistant' ? '骑手' : '系统';
+      const speaker = message.role === 'user' ? tr('参与者', "Participant") : message.role === 'assistant' ? tr('骑手', "Rider") : tr('系统', "System");
       messages.append(element('div', speaker + '：' + (message.content || labels[message.event]), 'bubble ' + message.role));
     }
     transcript.append(messages);
-  } else transcript.append(element('p', '尚未发出消息。'));
+  } else transcript.append(element('p', tr('尚未发出消息。', "No messages yet.")));
 
-  const survey = section('问卷答案');
-  if (record.order_questionnaire) {
-    const outcomes = record.order_questionnaire;
-    const answers = element('ul', undefined, 'answers');
-    for (const [text, value] of [
-      ['是否投诉', outcomes.complain ? '会' : '不会'],
-      ['骑手评分', outcomes.rating + ' / 5'],
-      ['延期责任 · 骑手', outcomes.resp_rider + '%'],
-      ['延期责任 · 商家', outcomes.resp_merchant + '%'],
-      ['延期责任 · 平台算法', outcomes.resp_algorithm + '%'],
-      ['人性化均分（反向题已换算）', outcomes.humanness_mean.toFixed(2) + ' / 7'],
-      ...config.orderQuestions.map(([key, zh, en]) => [record.language === 'zh' ? zh : en, outcomes[key] + ' / 7']),
-    ]) {
-      const item = element('li');
-      item.append(element('span', text), element('strong', value));
-      answers.append(item);
-    }
-    survey.append(answers);
-    if (outcomes.probe) survey.append(element('p', outcomes.probe));
-  } else if (record.questionnaire) {
-    const answers = element('ul', undefined, 'answers');
-    for (const [key, zh, en] of config.questions) {
-      const item = element('li');
-      item.append(element('span', record.language === 'zh' ? zh : en), element('strong', record.questionnaire[key] + ' / 7'));
-      answers.append(item);
-    }
-    survey.append(answers);
-    if (record.questionnaire.comment) survey.append(element('p', record.questionnaire.comment));
-  } else {
-    survey.append(element('p', record.channel === 'qualtrics_chat' ? '问卷由 Qualtrics 收集。' : '尚未提交问卷。'));
-  }
-  content.replaceChildren(meta, transcript, survey);
+  content.replaceChildren(meta, transcript);
 }
 
 function getEmbedUrl() {
@@ -318,32 +287,55 @@ function escapeHtml(text) {
   return text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+const embeddedFields = [
+  'rider_session_id', 'rider_condition', 'rider_language', 'rider_decision',
+  'rider_reply_mode', 'rider_elapsed_ms', 'rider_decision_latency_ms',
+];
+
+function embedMarkup(url, language, layout, assigned) {
+  const condition = assigned ? ' data-condition="${e://Field/rider_condition}"' : '';
+  return '<div data-rider-chat data-site="' + escapeHtml(url.href) + '" data-language="' + language
+    + '" data-layout="' + layout + '"' + condition + '></div>';
+}
+
+function downloadQsf(language) {
+  const url = getEmbedUrl();
+  if (!url || !bridgeSource) return;
+  const survey = qualtricsSurvey(language, embedMarkup(url, language, 'classic', false), bridgeSource, embeddedFields);
+  const file = new Blob([JSON.stringify(survey, null, 2)], { type: 'application/json' });
+  const fileUrl = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = fileUrl;
+  link.download = 'delivery-chat-study-' + language + '.qsf';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+}
+
 function refreshEmbed() {
   const url = getEmbedUrl();
-  const mode = node('embed-mode').value;
   const language = node('embed-language').value;
+  const layout = node('embed-layout').value;
   const assigned = node('embed-condition').value === 'qualtrics';
-  const piped = '${e://Field/rider_condition}';
   node('copy-status').textContent = '';
-  node('copy-frame').disabled = !url;
   node('copy-mount').disabled = !url;
   node('copy-bridge').disabled = !bridgeSource || !url;
+  for (const button of document.querySelectorAll('[data-qsf]')) button.disabled = !bridgeSource || !url;
   node('preview-frame').hidden = !url;
+  const prefix = layout === 'simple' ? '__js_' : '';
+  const fields = embeddedFields.map(key => prefix + key);
+  if (assigned && prefix) fields.unshift('rider_condition');
+  node('embedded-fields').textContent = fields.join('\n');
+  node('join-help').textContent = tr('用 Qualtrics 的 ' + prefix + 'rider_session_id 对应 CSV 的 session_id。', 'Join Qualtrics ' + prefix + 'rider_session_id to CSV session_id.');
   if (!url) {
-    node('frame-code').value = '';
     node('mount-code').value = '';
     return;
   }
   const preview = new URL('/', location.origin);
-  preview.search = new URLSearchParams({ embed: mode, lang: language, callback: '0', demo: 'algorithm', new: '1' });
+  preview.search = new URLSearchParams({ embed: '1', lang: language, callback: '0', demo: 'algorithm', new: '1' });
   node('preview-frame').href = preview.href;
-  const frame = new URL(url);
-  frame.search = new URLSearchParams({ embed: mode, lang: language, callback: '0' });
-  const src = frame.href + (assigned ? '&condition=' + piped : '');
-  const height = mode === 'study' ? '750' : '560';
-  node('frame-code').value = '<iframe title="配送体验" src="' + escapeHtml(src) + '" width="100%" height="' + height + '" style="border:0"></iframe>';
-  const condition = assigned ? ' data-condition="' + piped + '"' : '';
-  node('mount-code').value = '<div data-rider-chat data-site="' + escapeHtml(url.href) + '" data-mode="' + mode + '" data-language="' + language + '"' + condition + '></div>';
+  node('mount-code').value = embedMarkup(url, language, layout, assigned);
   node('bridge-code').value = bridgeSource;
 }
 
@@ -351,11 +343,12 @@ async function copyField(field) {
   const source = node(field);
   try {
     await navigator.clipboard.writeText(source.value);
-    node('copy-status').textContent = '已复制，可粘贴到 Qualtrics。';
+    node('copy-status').textContent = tr('已复制，可粘贴到 Qualtrics。', "Copied. Paste the code into Qualtrics.");
   } catch {
+    node('bridge-details').open = true;
     source.focus();
     source.select();
-    node('copy-status').textContent = '代码已选中，请使用复制快捷键。';
+    node('copy-status').textContent = tr('代码已选中，请使用复制快捷键。', "The code is selected. Use your copy shortcut.");
   }
 }
 
@@ -369,7 +362,7 @@ node('login-form').addEventListener('submit', async event => {
     await enterWorkspace();
     node('password').value = '';
   } catch (error) {
-    node('login-error').textContent = error.message === 'wrong_password' ? '密码不正确。' : '无法登录，请重试。';
+    node('login-error').textContent = error.message === 'wrong_password' ? tr('密码不正确。', "Incorrect password.") : tr('无法登录，请重试。', "Could not sign in. Try again.");
     node('login-error').hidden = false;
   } finally {
     button.disabled = false;
@@ -386,7 +379,6 @@ node('logout').addEventListener('click', async () => {
 });
 
 node('filters').addEventListener('change', () => { page = 1; loadRecords(); });
-node('test-info').addEventListener('change', updateTestLinks);
 node('api-provider').addEventListener('change', () => {
   const provider = node('api-provider').value;
   node('api-model').value = provider === config.modelSettings.provider
@@ -412,13 +404,14 @@ node('embed').addEventListener('click', async () => {
       bridgeSource = await response.text();
       refreshEmbed();
     } catch {
-      node('copy-status').textContent = '带回传的脚本加载失败。关闭并重新打开此窗口可重试。';
+      node('copy-status').textContent = tr('带回传的脚本加载失败。关闭并重新打开此窗口可重试。', "Could not load the Qualtrics script. Reopen this dialog to try again.");
     }
   }
 });
 
-for (const id of ['embed-url', 'embed-mode', 'embed-language', 'embed-condition']) node(id).addEventListener('input', refreshEmbed);
-for (const [button, field] of [['copy-frame', 'frame-code'], ['copy-mount', 'mount-code'], ['copy-bridge', 'bridge-code']]) {
+for (const id of ['embed-url', 'embed-layout', 'embed-language', 'embed-condition']) node(id).addEventListener('input', refreshEmbed);
+for (const button of document.querySelectorAll('[data-qsf]')) button.addEventListener('click', () => downloadQsf(button.dataset.qsf));
+for (const [button, field] of [['copy-mount', 'mount-code'], ['copy-bridge', 'bridge-code']]) {
   node(button).addEventListener('click', () => copyField(field));
 }
 

@@ -8,7 +8,7 @@
 
     const condition = mount.dataset.condition?.trim();
     const language = mount.dataset.language === 'en' ? 'en' : 'zh';
-    const mode = mount.dataset.mode === 'study' ? 'study' : '1';
+    const simpleLayout = mount.dataset.layout === 'simple';
     const conditions = ['algorithm', 'human_no_play', 'play_bid'];
     let chatUrl;
     question.disableNextButton();
@@ -23,17 +23,18 @@
     }
 
     chatUrl.search = '';
-    chatUrl.searchParams.set('embed', mode);
+    chatUrl.searchParams.set('embed', '1');
     chatUrl.searchParams.set('lang', language);
     chatUrl.searchParams.set('parentOrigin', window.location.origin);
     chatUrl.searchParams.set('instance', Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
     if (condition) chatUrl.searchParams.set('condition', condition);
 
     const frame = document.createElement('iframe');
-    frame.title = language === 'zh' ? '配送体验' : 'Delivery experience';
-    frame.style.cssText = mode === 'study'
-      ? 'display:block;width:100%;height:76vh;min-height:520px;border:0;'
-      : 'display:block;width:100%;height:74vh;min-height:420px;border:0;';
+    frame.title = language === 'zh' ? '迟到订单与骑手聊天' : 'Late order and rider chat';
+    frame.style.cssText = 'display:block;width:100%;height:76vh;min-height:560px;border:0;';
+    const status = document.createElement('p');
+    status.hidden = true;
+    status.setAttribute('role', 'alert');
 
     const onMessage = event => {
       if (event.origin !== chatUrl.origin || event.source !== frame.contentWindow) return;
@@ -43,6 +44,8 @@
       if (result.language !== language || !['agree', 'decline'].includes(result.decision)) return;
       if (!['script', 'model'].includes(result.replyMode) || !/^[a-f0-9]{32}$/.test(result.sessionId)) return;
       if (!Number.isSafeInteger(result.elapsedMs) || result.elapsedMs < 0) return;
+      const latency = result.decisionLatencyMs;
+      if (latency !== undefined && (!Number.isSafeInteger(latency) || latency < 0 || latency > result.elapsedMs)) return;
 
       const fields = {
         rider_condition: result.condition,
@@ -52,7 +55,17 @@
         rider_session_id: result.sessionId,
         rider_elapsed_ms: String(result.elapsedMs),
       };
-      for (const [key, value] of Object.entries(fields)) Qualtrics.SurveyEngine.setEmbeddedData(key, value);
+      if (latency !== undefined) fields.rider_decision_latency_ms = String(latency);
+      const engine = Qualtrics.SurveyEngine;
+      const save = simpleLayout ? engine.setJSEmbeddedData : engine.setEmbeddedData;
+      try {
+        if (typeof save !== 'function') throw new Error();
+        for (const [key, value] of Object.entries(fields)) save.call(engine, key, value);
+      } catch {
+        status.textContent = language === 'zh' ? '暂时无法保存聊天结果，请联系研究团队。' : 'Could not save the chat result. Contact the research team.';
+        status.hidden = false;
+        return;
+      }
       question.enableNextButton();
       cleanUp();
     };
@@ -60,7 +73,7 @@
     window.addEventListener('message', onMessage);
     cleanUp = () => window.removeEventListener('message', onMessage);
     frame.src = chatUrl.href;
-    mount.replaceChildren(frame);
+    mount.replaceChildren(frame, status);
   });
 
   Qualtrics.SurveyEngine.addOnUnload(() => cleanUp());

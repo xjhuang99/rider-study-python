@@ -128,16 +128,6 @@ def detail(db, record):
     revision = record["settings_revision"]
     result["model_settings"] = read_model_settings(db, revision) if revision is not None else None
     result["messages"] = messages(db, record["id"])
-    answers = db.execute(
-        "SELECT * FROM questionnaires WHERE session_id = ?", (record["id"],)
-    ).fetchone()
-    result["questionnaire"] = (
-        {key: answers[key] for key in (*QUESTION_KEYS, "comment")} if answers else None
-    )
-    order_answers = db.execute(
-        "SELECT answers_json FROM order_questionnaires WHERE session_id = ?", (record["id"],)
-    ).fetchone()
-    result["order_questionnaire"] = json.loads(order_answers["answers_json"]) if order_answers else None
     if result["request_at"] is not None:
         result["messages"].append({"role": "system", "event": "early_confirmation_requested", "created_at": result["request_at"]})
     if result["closing_message"]:
