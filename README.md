@@ -38,6 +38,8 @@ python server.py
 
 同意度矩阵前有一个 Qualtrics 原生 Page Break，矩阵从新的一页开始。
 
+最后一页显示研究揭示说明。受访者可以勾选数据撤回项并提交，由研究团队在 Qualtrics 的 `withdraw_data` 题中查看请求，再以同一份答卷的 `rider_session_id` 匹配聊天记录，处理问卷和聊天数据的删除。
+
 如果项目创建时拒绝 QSF，可在空白 Survey 使用下方的手动嵌入方式保留聊天和数据回传。
 
 如果已有 Qualtrics 项目，展开工作台中的「嵌入已有问卷」，使用以下步骤。
