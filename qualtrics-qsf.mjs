@@ -191,6 +191,27 @@ function agreementMatrix(index, language, surveyItems) {
   });
 }
 
+// Apply the survey font on every page without styling the embedded chat document.
+const surveyFont = `Qualtrics.SurveyEngine.addOnReady(function () {
+  if (document.getElementById('rider-survey-font')) return;
+  const style = document.createElement('style');
+  style.id = 'rider-survey-font';
+  style.textContent = \`
+    .Skin #Questions,
+    .Skin .QuestionText,
+    .Skin .QuestionBody,
+    .Skin .QuestionBody label,
+    .Skin .QuestionBody th,
+    .Skin .QuestionBody td,
+    .Skin .QuestionBody input,
+    .Skin .QuestionBody textarea,
+    .Skin .QuestionBody select {
+      font-family: Georgia, "Times New Roman", "Songti SC", SimSun, "Noto Serif CJK SC", serif !important;
+    }
+  \`;
+  document.head.appendChild(style);
+});`;
+
 function allocationValidation(label) {
   return `Qualtrics.SurveyEngine.addOnReady(function () {
   const container = this.getQuestionContainer();
@@ -236,7 +257,7 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
   });
   const scenario = textQuestion(1, copy.blocks[1], '<p>' + copy.scenario + '</p>');
   const chat = textQuestion(2, copy.chat, embedHtml, { QuestionJS: bridge });
-  const questionnaire = [
+  const evaluationPage = [
     textQuestion(3, copy.blocks[3], '<p>' + copy.questionnaire + '</p>'),
     choiceQuestion(4, 'complain', copy.complaint, copy.complaintChoices, { 1: '1', 2: '0' }),
     choiceQuestion(5, 'rating', copy.rating, ['1', '2', '3', '4', '5']),
@@ -248,6 +269,8 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
       ...formChoices(copy.parties, { TextEntry: 'on', InputWidth: 110 }),
       QuestionJS: allocationValidation(copy.allocated),
     }),
+  ];
+  const agreementPage = [
     agreementMatrix(7, language, surveyItems),
     textQuestion(8, copy.probe, copy.probe, {
       DataExportTag: 'probe',
@@ -255,15 +278,24 @@ export function qualtricsSurvey(language, embedHtml, bridge, fields, surveyItems
       Selector: 'ML',
     }),
   ];
-  const groups = [[consentQuestion(copy)], [scenario], [chat], questionnaire, [debriefQuestion(copy)]];
-  const questions = groups.flat();
+  const groups = [
+    [[consentQuestion(copy)]],
+    [[scenario]],
+    [[chat]],
+    [evaluationPage, agreementPage],
+    [[debriefQuestion(copy)]],
+  ];
+  const questions = groups.flat().flatMap(([first, ...rest]) => [
+    { ...first, QuestionJS: [surveyFont, first.QuestionJS].filter(Boolean).join('\n') },
+    ...rest,
+  ]);
   const blocks = copy.blocks.map((name, i) => ({
     ID: newId('BL'),
     Type: i === 0 ? 'Default' : 'Standard',
     Description: name,
-    BlockElements: groups[i].flatMap(question => [
-      ...(question.DataExportTag === 'agreement' ? [{ Type: 'Page Break' }] : []),
-      { Type: 'Question', QuestionID: question.QuestionID },
+    BlockElements: groups[i].flatMap((page, pageIndex) => [
+      ...(pageIndex > 0 ? [{ Type: 'Page Break' }] : []),
+      ...page.map(question => ({ Type: 'Question', QuestionID: question.QuestionID })),
     ]),
     Options: { BlockLocking: 'false', RandomizeQuestions: 'false', BlockVisibility: 'Expanded' },
   }));
