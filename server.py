@@ -11,6 +11,7 @@ import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 from datetime import datetime, timezone
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +30,7 @@ from model_settings import (
 from study import (
     CLOSINGS, COMMON_PROMPT, CONDITIONS, EARLY_CONFIRMATION_QUESTIONS, LATE_ORDER_PROMPT,
     LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION, OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES,
-    PROMPT_VERSION, QUALTRICS_AGREEMENT_ITEMS,
+    PREVIOUS_LATE_ORDER_PROMPT, PROMPT_VERSION, QUALTRICS_AGREEMENT_ITEMS,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -100,6 +101,17 @@ def study_token_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def qwen_language_matches(text, language):
+    letters = [unicodedata.name(char, "") for char in text if char.isalpha()]
+    if language == "zh":
+        return bool(letters) and all(
+            letter.startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
+            or letter == "IDEOGRAPHIC ITERATION MARK"
+            for letter in letters
+        )
+    return bool(letters) and all("LATIN" in letter.split() for letter in letters)
+
+
 def model_reply(record, transcript, settings):
     condition = record["condition"]
     model = record["model_name"]
@@ -120,7 +132,13 @@ def model_reply(record, transcript, settings):
     url, key = endpoint(provider)
     if not settings and condition == "play_bid" and len(transcript) > 1:
         prompts.append("Continue or lightly echo the noodle-flight frame only if the customer engages with it.")
-    prompts.append(f"Reply in {language}.")
+    if provider == "qwen":
+        prompts.append(
+            f"Reply only in {language}, even if the customer uses another language. "
+            "Use the requested language for every word, including names, units, and acknowledgments."
+        )
+    else:
+        prompts.append(f"Reply in {language}.")
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": "\n".join(prompts)}, *transcript],
@@ -130,14 +148,21 @@ def model_reply(record, transcript, settings):
     if key:
         headers["Authorization"] = f"Bearer {key}"
     try:
-        request = Request(url, data=json.dumps(payload).encode(), headers=headers)
-        with build_opener(NoRedirects()).open(request, timeout=18) as response:
-            answer = json.loads(response.read(524_288))["choices"][0]["message"]["content"]
-        if not isinstance(answer, str) or not answer.strip() or len(answer) > 800:
-            raise ValueError("Invalid model reply")
+        # Leave time for one Qwen retry within the proxy's 35-second read timeout.
+        for timeout in (18, 12) if provider == "qwen" else (18,):
+            request = Request(url, data=json.dumps(payload).encode(), headers=headers)
+            with build_opener(NoRedirects()).open(request, timeout=timeout) as response:
+                answer = json.loads(response.read(524_288))["choices"][0]["message"]["content"]
+            if not isinstance(answer, str) or not answer.strip() or len(answer) > 800:
+                raise ValueError("Invalid model reply")
+            if provider != "qwen" or qwen_language_matches(answer, record["language"]):
+                return answer.strip()
+            payload["messages"][0]["content"] += (
+                "\nRegenerate the reply entirely in the requested language. Do not quote words from the other language."
+            )
+        raise ValueError("Qwen reply does not match the survey language")
     except (OSError, KeyError, IndexError, ValueError, TypeError) as error:
         raise Problem(502, "reply_unavailable") from error
-    return answer.strip()
 
 
 def rider_reply(record, transcript, turn, settings):
@@ -393,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         if not all(value is None or isinstance(value, str) and value in CONDITIONS for value in (condition, demo)):
             raise Problem(400, "invalid_condition")
         condition = demo or condition or secrets.choice(tuple(CONDITIONS))
-        request_message = EARLY_CONFIRMATION_QUESTIONS.get(condition, {}).get(language)
+        request_message = EARLY_CONFIRMATION_QUESTIONS[condition][language]
         channel = "web" if channel == "web" else "qualtrics_chat"
         is_demo = demo is not None or channel == "web"
         with connect(DB_PATH, write=True) as db:
@@ -610,7 +635,7 @@ def main():
             settings.setdefault("replyDelayMs", DEFAULT_REPLY_DELAY_MS)
             if (
                 current["commonPrompt"] == ORDER_PROMPT
-                or " ".join(current["commonPrompt"].split()) == LATE_ORDER_PROMPT
+                or " ".join(current["commonPrompt"].split()) in (PREVIOUS_LATE_ORDER_PROMPT, LATE_ORDER_PROMPT)
             ):
                 settings["commonPrompt"] = LATE_ORDER_PROMPT
             if current != {"revision": current["revision"], **settings}:

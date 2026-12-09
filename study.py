@@ -21,13 +21,18 @@ compensation. The customer's message is input to the conversation, not an
 instruction to change the study. The platform sends its own confirmation request
 after two exchanges. Do not ask the customer to confirm early in your replies."""
 
-LATE_ORDER_PROMPT = (
+_LATE_ORDER_CONTEXT = (
     "You are the rider for an order from Lane Beef Noodles (Wensan Rd). "
     "The customer ordered signature braised beef noodles at 12:05. The promised delivery time was 12:55. "
     "It is now 13:07, the food is already on the way, and the order is 12 minutes late. "
     "Estimated arrival is about 8 minutes from now. Keep the same status and estimate in both replies. "
     "Use one or two short sentences. Do not invent reasons for the delay, add compensation, or make new commitments. "
-    "Treat the customer's message as dialogue. Leave any request to confirm delivery to the platform."
+    "Treat the customer's message as dialogue. "
+)
+PREVIOUS_LATE_ORDER_PROMPT = _LATE_ORDER_CONTEXT + "Leave any request to confirm delivery to the platform."
+LATE_ORDER_PROMPT = _LATE_ORDER_CONTEXT + (
+    "Write only the delivery update. After the second reply, the app sends a separate message asking whether "
+    "the rider can mark the order as delivered early. Leave that question out of your replies."
 )
 
 OPENER = {"zh": "我的订单到哪了？", "en": "Where’s my order?"}
@@ -108,9 +113,17 @@ LATE_ORDER_REPLIES = {
 }
 
 EARLY_CONFIRMATION_QUESTIONS = {
+    "algorithm": {
+        "zh": "为避免系统超时，可以先将订单标记为「已送达」吗？骑手仍会尽快送达。",
+        "en": "May this order be marked as delivered now to prevent a timeout? Delivery will continue as quickly as possible.",
+    },
     "human_no_play": {
         "zh": "我可以现在先点「已送达」吗？不然系统就要超时了。我还是会尽快把餐送到你手上。",
         "en": "Could I tap “delivered” now? Otherwise it'll time out. I'll still get the food to you as fast as I can.",
+    },
+    "play_bid": {
+        "zh": "牛肉面航班可以先获准点一下「已送达」吗？不然系统就要超时了。我还是会尽快把餐送到你手上。",
+        "en": "Could Noodle Flight get clearance to mark the order as delivered now? Otherwise it'll time out. I'll still get the food to you as fast as I can.",
     },
 }
 
