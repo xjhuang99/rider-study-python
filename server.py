@@ -19,16 +19,17 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from database import (
-    ORDER_QUESTION_KEYS, QUESTION_KEYS, chat_transcript, connect, detail, initialize, insert_model_settings, list_records,
-    messages, now_ms, read_model_settings,
+    ORDER_QUESTION_KEYS, QUESTION_KEYS, chat_messages, chat_transcript, connect, detail, initialize,
+    insert_model_settings, list_records, messages, now_ms, read_model_settings,
 )
 from model_settings import (
     DEFAULT_REPLY_DELAY_MS, PROMPT_LIMIT, PROVIDER, PROVIDERS, REPLY_DELAYS_MS, default_settings, endpoint,
     model_default, provider_options, provider_ready, request_parameters, validate_settings,
 )
 from study import (
-    CLOSINGS, COMMON_PROMPT, CONDITIONS, LATE_ORDER_PROMPT, LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION,
-    OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES, PROMPT_VERSION, QUALTRICS_AGREEMENT_ITEMS,
+    CLOSINGS, COMMON_PROMPT, CONDITIONS, EARLY_CONFIRMATION_QUESTIONS, LATE_ORDER_PROMPT,
+    LATE_ORDER_REPLIES, LEGACY_PROMPT_VERSION, OPENER, ORDER_PROMPT, ORDER_REPLIES, PARTIES,
+    PROMPT_VERSION, QUALTRICS_AGREEMENT_ITEMS,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -345,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
             "stage": record["stage"],
             "language": record["language"],
             "decision": record["decision"],
-            "messages": messages(db, record["id"]),
+            "messages": chat_messages(db, record),
             "closingMessage": record["closing_message"],
         }
         if record["prompt_version"] != PROMPT_VERSION:
@@ -392,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         if not all(value is None or isinstance(value, str) and value in CONDITIONS for value in (condition, demo)):
             raise Problem(400, "invalid_condition")
         condition = demo or condition or secrets.choice(tuple(CONDITIONS))
+        request_message = EARLY_CONFIRMATION_QUESTIONS.get(condition, {}).get(language)
         channel = "web" if channel == "web" else "qualtrics_chat"
         is_demo = demo is not None or channel == "web"
         with connect(DB_PATH, write=True) as db:
@@ -400,12 +402,12 @@ class Handler(BaseHTTPRequestHandler):
             db.execute(
                 """INSERT INTO sessions (id, token_hash, condition, language, channel, is_demo, stage,
                    reply_mode, model_name, prompt_version, consent_source, started_at, info_condition, chat_entered_at,
-                   settings_revision)
-                   VALUES (?, ?, ?, ?, ?, ?, 'initial', ?, ?, ?, ?, ?, ?, ?, ?)
+                   settings_revision, request_message)
+                   VALUES (?, ?, ?, ?, ?, ?, 'initial', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(token_hash) DO NOTHING""",
                 (secrets.token_hex(16), token_hash, condition, language, channel, int(is_demo),
                  mode, settings["model"], PROMPT_VERSION, "external", now_ms(), "opaque",
-                 now_ms(), settings["revision"]),
+                 now_ms(), settings["revision"], request_message),
             )
             result = self.public_view(db, self.get_session(db))
         self.json(result)

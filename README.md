@@ -20,6 +20,8 @@ python server.py
 | `human_no_play` | 普通骑手的第一人称自然回复 |
 | `play_bid` | 自然回复中加入轻松的玩笑和接梗机会 |
 
+`human_no_play` 的新会话在第二条配送回复后显示一条独立的骑手消息，询问能否先点「已送达」。消息显示在「拒绝／同意」卡片上方，并与卡片共用同一条服务器时间戳。
+
 默认提示词在 [study.py](study.py)。研究员可编辑共用提示词以及三组各自的提示词。保存后的设置供新会话使用，每条记录带配置版本。切换到模型 API 后启用这些提示词。DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，Qwen 使用 `DASHSCOPE_API_KEY`，OpenAI / GPT 使用 `OPENAI_API_KEY`，兼容接口使用 `LLM_CHAT_URL` 和可选的 `LLM_API_KEY`。Ubuntu 部署的环境文件为 `/etc/rider-study/environment`，修改后重启 `rider-study.service`。
 
 「最大输出 Token」默认 160，可设置 16–1024。该上限适用于模型 API 的每次回复。

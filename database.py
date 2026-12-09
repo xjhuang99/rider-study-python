@@ -66,6 +66,7 @@ SESSION_ADDITIONS = {
     "info_condition": "TEXT NOT NULL DEFAULT 'opaque' CHECK(info_condition IN ('opaque', 'transparent'))",
     "chat_entered_at": "INTEGER",
     "request_at": "INTEGER",
+    "request_message": "TEXT",
     "survey_opened_at": "INTEGER",
     "closing_message": "TEXT",
     "settings_revision": "INTEGER REFERENCES model_settings(revision)",
@@ -109,6 +110,17 @@ def messages(db, session_id):
     )]
 
 
+def chat_messages(db, record):
+    turns = messages(db, record["id"])
+    if record["request_message"] and record["request_at"] is not None:
+        turns.append({
+            "role": "assistant",
+            "content": record["request_message"],
+            "created_at": record["request_at"],
+        })
+    return turns
+
+
 def read_model_settings(db, revision=None):
     if revision is None:
         row = db.execute("SELECT * FROM model_settings ORDER BY revision DESC LIMIT 1").fetchone()
@@ -140,7 +152,7 @@ def detail(db, record):
     result.pop("token_hash", None)
     revision = record["settings_revision"]
     result["model_settings"] = read_model_settings(db, revision) if revision is not None else None
-    result["messages"] = chat_transcript(record, messages(db, record["id"]))
+    result["messages"] = chat_transcript(record, chat_messages(db, record))
     return result
 
 
@@ -179,7 +191,8 @@ def list_records(db, filters, limit=None, offset=0):
     query = """
         SELECT id, condition, language, channel, is_demo, stage, reply_mode, model_name,
                prompt_version, consent_source, decision, started_at, first_message_at,
-               decision_at, completed_at, info_condition, request_at, closing_message, settings_revision
+               decision_at, completed_at, info_condition, request_at, request_message,
+               closing_message, settings_revision
         FROM sessions
     """ + where + " ORDER BY started_at DESC, id DESC"
     if limit is not None:

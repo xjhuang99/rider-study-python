@@ -107,6 +107,13 @@ LATE_ORDER_REPLIES = {
     },
 }
 
+EARLY_CONFIRMATION_QUESTIONS = {
+    "human_no_play": {
+        "zh": "我可以现在先点「已送达」吗？不然系统就要超时了。我还是会尽快把餐送到你手上。",
+        "en": "Could I tap “delivered” now? Otherwise it'll time out. I'll still get the food to you as fast as I can.",
+    },
+}
+
 CLOSINGS = {
     "algorithm": {
         "zh": ("已收到您的选择，骑手将继续配送，感谢您的理解。", "感谢您的配合，骑手将继续配送。"),
